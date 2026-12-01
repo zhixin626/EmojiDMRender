@@ -1,0 +1,601 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card">
+    <div class="card-head">
+        <h2>Config</h2>
+        <div class="btn-row">
+            <button id="btn-apply-all" style="display:none;color:#fff;background:#1a8917;border-color:#1a8917;" onclick="applyAll()">全部应用</button>
+            <button id="btn-revert-all" style="display:none;color:#fff;background:#c0392b;border-color:#c0392b;" onclick="revertAll()">全部撤销</button>
+            <button id="btn-defer-all" style="display:none;color:#fff;background:#555;border-color:#555;" onclick="deferAll()">全部忽略</button>
+        </div>
+    </div>
+
+    <div class="table-scroll">
+    <table>
+        <thead>
+            <tr>
+                <th>文件名</th>
+                <th>启用状态</th>
+                <th>变更状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody id="config-tbody">
+            <tr><td colspan="4" style="color:#999;">加载中...</td></tr>
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head" style="margin-bottom:10px;">
+        <h2>Cookie</h2>
+        <div class="btn-row"><button onclick="openLoginDialog()">＋ 新增账号</button></div>
+    </div>
+    <div class="table-scroll">
+    <table>
+        <thead>
+            <tr>
+                <th>平台</th>
+                <th>账号</th>
+                <th>过期时间</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody id="cookies-tbody">
+            <tr><td colspan="5" style="color:#999;">加载中...</td></tr>
+        </tbody>
+    </table>
+    </div>
+</div>
+
+<div id="login-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeLoginDialog()">
+    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:420px;max-width:94vw;display:flex;flex-direction:column;">
+        <div id="login-title" style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;">新增账号</div>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+            <label>平台
+                <select id="login-platform" style="margin-left:8px;">
+                    <option value="bilibili">B站</option>
+                    <option value="acfun">AcFun</option>
+                    <option value="douyin">抖音</option>
+                    <option value="douyu">斗鱼</option>
+                </select>
+            </label>
+            <label>名字
+                <input id="login-account" placeholder="自己起，比如 主账号、小号" style="margin-left:8px;width:220px;">
+            </label>
+            <div style="color:#888;font-size:0.85rem;">名字只用来区分账号，会成为文件名：.login_info/<span id="login-file-hint">b站_名字</span>.json</div>
+            <div style="color:#888;font-size:0.85rem;">AcFun/抖音/斗鱼：会打开一个全新的浏览器窗口，登录完成后关掉窗口即可保存。</div>
+            <div id="login-msg" style="min-height:1.2em;font-size:0.9rem;white-space:pre-wrap;"></div>
+        </div>
+        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
+            <button id="login-start-btn" onclick="submitLoginDialog()" style="color:#fff;background:#1a8917;border-color:#1a8917;">开始登录</button>
+            <button onclick="closeLoginDialog()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div id="diff-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeDiff()">
+    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
+        <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;">查看改动 - <span id="diff-title" style="color:#6f9"></span> <span style="color:#777;font-size:0.8rem;">（已应用 → 当前；<span style="color:#4caf50;">绿=新增</span> <span style="color:#e05555;">红=删除</span>）</span></div>
+        <pre id="diff-body" style="margin:0;padding:10px 14px;overflow:auto;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;flex:1;background:#141414;"></pre>
+        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
+            <div>
+                <!-- title 挂在外层 span 上：按钮 disabled 时不响应鼠标事件，tooltip 不一定弹得出来 -->
+                <span id="diff-apply-wrap" style="display:none;"><button id="diff-apply-btn" onclick="applyFromDiff()" style="color:#fff;background:#1a8917;border-color:#1a8917;">应用</button></span>
+                <button onclick="revertFromDiff()" style="color:#fff;background:#c0392b;border-color:#c0392b;">撤销</button>
+                <button id="diff-defer-btn" onclick="deferFromDiff()" style="display:none;color:#fff;background:#555;border-color:#555;">忽略</button>
+                <button id="diff-undefer-btn" onclick="undeferFromDiff()" style="display:none;color:#fff;background:#0066cc;border-color:#0066cc;">取消忽略</button>
+            </div>
+            <button onclick="closeDiff()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div id="edit-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeEdit()">
+    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
+        <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;">编辑配置 - <span id="edit-title" style="color:#6f9"></span></div>
+        <textarea id="edit-body" spellcheck="false" style="margin:0;padding:10px 14px;flex:1;min-height:400px;background:#141414;color:#ddd;border:none;outline:none;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;resize:vertical;"></textarea>
+        <div id="edit-error" style="display:none;color:#e05555;padding:0 14px 8px;font-size:0.85rem;white-space:pre-wrap;"></div>
+        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
+            <button onclick="saveEdit()" style="color:#fff;background:#1a8917;border-color:#1a8917;">保存</button>
+            <button onclick="closeEdit()">取消</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    var diffFile = null;
+    // opts: {canApply, applyDisabled, canDefer, canUndefer} —— 控制弹窗里「应用 / 忽略 / 取消忽略」的显隐
+    // applyDisabled: global 配置无法热生效，按钮照常显示但置灰，hover 说明要重启
+    function openDiff(filename, opts) {
+        opts = opts || {};
+        diffFile = filename;
+        var box = document.getElementById('diff-body');
+        document.getElementById('diff-title').textContent = filename;
+        var applyWrap = document.getElementById('diff-apply-wrap');
+        var applyBtn = document.getElementById('diff-apply-btn');
+        applyWrap.style.display = opts.canApply ? '' : 'none';
+        applyBtn.disabled = !!opts.applyDisabled;
+        applyWrap.title = opts.applyDisabled ? '全局配置无法热生效，请重启程序来应用' : '';
+        applyBtn.style.cursor = opts.applyDisabled ? 'not-allowed' : '';
+        document.getElementById('diff-defer-btn').style.display = opts.canDefer ? '' : 'none';
+        document.getElementById('diff-undefer-btn').style.display = opts.canUndefer ? '' : 'none';
+        box.textContent = '加载中...';
+        document.getElementById('diff-overlay').style.display = 'flex';
+        fetch('/api/config/diff/' + encodeURIComponent(filename))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var lines = d.diff || [];
+                if (!lines.length) { box.textContent = '无改动（或已应用）。'; return; }
+                box.innerHTML = lines.map(function (l) {
+                    var c = '#ccc', bg = 'transparent';
+                    if (l.indexOf('@@') === 0)              { c = '#4ea1ff'; }
+                    else if (l.indexOf('+++') === 0 || l.indexOf('---') === 0) { c = '#888'; }
+                    else if (l[0] === '+')                  { c = '#4caf50'; bg = 'rgba(76,175,80,0.12)'; }
+                    else if (l[0] === '-')                  { c = '#e05555'; bg = 'rgba(224,85,85,0.12)'; }
+                    return '<div style="color:' + c + ';background:' + bg + ';white-space:pre-wrap;word-break:break-all;">' + esc(l || ' ') + '</div>';
+                }).join('');
+            })
+            .catch(function () { box.textContent = '加载失败'; });
+    }
+    function closeDiff() { document.getElementById('diff-overlay').style.display = 'none'; }
+    function revertFromDiff() {
+        if (!diffFile) return;
+        var fn = diffFile;
+        closeDiff();
+        revertConfig(fn);   // 自带确认 + 刷新
+    }
+    function applyFromDiff() {
+        if (!diffFile) return;
+        var fn = diffFile;
+        closeDiff();
+        applyConfig(fn);    // 自带确认 + 刷新
+    }
+    function deferFromDiff() {
+        if (!diffFile) return;
+        var fn = diffFile;
+        closeDiff();
+        deferConfig(fn);    // 忽略：消红点，重启生效
+    }
+    function undeferFromDiff() {
+        if (!diffFile) return;
+        var fn = diffFile;
+        closeDiff();
+        undeferConfig(fn);  // 取消忽略
+    }
+
+    var editFile = null;
+    function openEdit(filename) {
+        editFile = filename;
+        document.getElementById('edit-title').textContent = filename;
+        var errBox = document.getElementById('edit-error');
+        errBox.style.display = 'none';
+        var box = document.getElementById('edit-body');
+        box.value = '加载中...';
+        document.getElementById('edit-overlay').style.display = 'flex';
+        fetch('/api/config/content/' + encodeURIComponent(filename))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok) { alert(d.message || '读取失败'); closeEdit(); return; }
+                box.value = d.content || '';
+            })
+            .catch(function (e) { alert('读取失败: ' + e); closeEdit(); });
+    }
+    function closeEdit() {
+        document.getElementById('edit-overlay').style.display = 'none';
+        editFile = null;
+    }
+    function saveEdit() {
+        if (!editFile) return;
+        var fn = editFile;
+        var content = document.getElementById('edit-body').value;
+        fetch('/api/config/save/' + encodeURIComponent(fn), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: content })
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var errBox = document.getElementById('edit-error');
+                if (!d.ok) { errBox.textContent = d.message || '保存失败'; errBox.style.display = 'block'; return; }
+                closeEdit();
+                refreshConfigList();
+            })
+            .catch(function (e) {
+                var errBox = document.getElementById('edit-error');
+                errBox.textContent = '请求失败: ' + e; errBox.style.display = 'block';
+            });
+    }
+</script>
+
+<script>
+    var STATUS_META = {
+        'new':      { text: '待应用（新增）',      color: '#1a8917' },
+        'modified': { text: '待应用（修改）',      color: '#e08e00' },
+        'deleted':  { text: '待应用（删除）',      color: '#c00'    },
+        'deferred': { text: '已忽略（重启生效）', color: '#7a8aa0' }
+    };
+
+    var lastConfigs = [];   // 最近一次拉到的配置列表，供「全部应用」取待应用文件名
+
+    function esc(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // 把完整路径渲染成「文件夹\文件」：文件夹点击开目录、文件点击用默认应用打开
+    function pathCell(full, fallback) {
+        if (!full) return esc(fallback || '');
+        var norm = full.replace(/\//g, '\\');
+        var idx = norm.lastIndexOf('\\');
+        var fileName = idx >= 0 ? norm.slice(idx + 1) : norm;
+        var folderFull = idx >= 0 ? full.slice(0, idx) : full;
+        var parentPart = idx >= 0 ? norm.slice(0, idx) : '';
+        var pidx = parentPart.lastIndexOf('\\');
+        var folderName = pidx >= 0 ? parentPart.slice(pidx + 1) : parentPart;
+        var folderLink = '<a href="javascript:void(0)" title="打开文件夹" onclick=\'openPath(' + JSON.stringify(folderFull) + ',"folder")\' style="color:#4ea1ff;text-decoration:none;">' + esc(folderName || folderFull) + '</a>';
+        var fileLink = '<a href="javascript:void(0)" title="用默认应用打开" onclick=\'openPath(' + JSON.stringify(full) + ',"file")\' style="color:#7fd1ff;text-decoration:none;">' + esc(fileName) + '</a>';
+        return folderLink + '\\' + fileLink;
+    }
+
+    function buildRow(c) {
+        var fnAttr = esc(c.filename);
+
+        var nameCell = c.exists
+            ? pathCell(c.path, c.filename)
+            : '<span style="text-decoration:line-through;color:#c00;">' + esc(c.filename) + '</span>';
+
+        var isPending = (c.status === 'new' || c.status === 'modified' || c.status === 'deleted');
+        var isClickable = isPending || c.status === 'deferred';
+        // global 配置也显示「应用」，但置灰不可点(只能重启生效)——比整个按钮消失更好解释
+        var canApply = isPending;
+        var applyDisabled = isPending && c.is_global;
+
+        // 变更状态：有改动/已忽略时点这行文字就能查看改动详情（原来单独的「查看」链接去掉了，
+        // 应用/撤销/忽略/取消忽略都在弹窗里操作）；「已同步」/「—」没有改动可看，不可点。
+        var meta = STATUS_META[c.status];
+        var changeText = meta ? ('● ' + meta.text) : ((c.exists && c.enabled) || c.is_global ? '已同步' : '—');
+        var changeColor = meta ? meta.color : '#999';
+        var changeCell;
+        if (isClickable) {
+            var attrs = ' data-fn="' + fnAttr + '"';
+            if (canApply) attrs += ' data-apply="1"';
+            if (applyDisabled) attrs += ' data-apply-disabled="1"';
+            if (isPending) attrs += ' data-defer="1"';
+            if (c.status === 'deferred') attrs += ' data-undefer="1"';
+            changeCell = '<a href="javascript:void(0);" class="op-diff"' + attrs +
+                ' style="color:' + changeColor + ';font-weight:bold;text-decoration:underline;cursor:pointer;" title="点击查看改动详情">' + changeText + '</a>';
+        } else {
+            changeCell = '<span style="color:' + changeColor + ';' + (meta ? 'font-weight:bold;' : '') + '">' + changeText + '</span>';
+        }
+
+        // 「编辑」：直接改磁盘上的 YAML 原文，保存后交给现有的变更检测/查看改动/应用/撤销机制接管，
+        // 跟你自己用编辑器改文件效果一样；示例文件不允许改。
+        var editOp = (c.exists && c.filename.indexOf('example-') !== 0)
+            ? '<button class="op-edit" data-fn="' + fnAttr + '" style="color:#000;border-color:#4ea1ff;">编辑</button>'
+            : '';
+
+        // global 全局配置：蓝色「● 已启用」(hover 提示必须启用)，无启用/停用开关(隐形占位对齐)，只能重启生效
+        if (c.is_global) {
+            var gOps = [];
+            if (editOp) gOps.push(editOp);
+            gOps.push('<button disabled style="visibility:hidden;">停用</button>');
+            return '<tr style="background:rgba(78,161,255,0.07);">' +
+                '<td>' + nameCell + '</td>' +
+                '<td><span title="全局配置必须启用" style="color:#4ea1ff;font-weight:bold;">● 已启用</span></td>' +
+                '<td>' + changeCell + '</td>' +
+                '<td>' + gOps.join('&nbsp;&nbsp;') + '</td>' +
+                '</tr>';
+        }
+
+        // 启用状态：绿●已启用 / 灰○未启用（指真加载进引擎在跑），磁盘已删的显示 —
+        var enableCell = !c.exists ? '—'
+            : (c.enabled
+                ? '<span style="color:#1a8917;font-weight:bold;">● 已启用</span>'
+                : '<span style="color:#888;">○ 未启用</span>');
+
+        var ops = [];
+        if (editOp) ops.push(editOp);
+        if (c.exists) {
+            ops.push(c.enabled
+                ? '<button class="op-toggle" data-fn="' + fnAttr + '" data-en="0" style="color:#000;border-color:#dc3545;">停用</button>'
+                : '<button class="op-toggle" data-fn="' + fnAttr + '" data-en="1" style="color:#000;border-color:#4caf50;">启用</button>');
+        }
+
+        return '<tr>' +
+            '<td>' + nameCell + '</td>' +
+            '<td>' + enableCell + '</td>' +
+            '<td>' + changeCell + '</td>' +
+            '<td>' + (ops.join('&nbsp;&nbsp;') || '') + '</td>' +
+            '</tr>';
+    }
+
+    // 固定排序：已启用任务在前 → global 居中 → 未启用/已删在后，每组内按任务名
+    function sortConfigs(configs) {
+        function rank(c) { return c.is_global ? 1 : (c.enabled ? 0 : 2); }
+        return configs.slice().sort(function (a, b) {
+            var d = rank(a) - rank(b);
+            if (d !== 0) return d;
+            return String(a.taskname || a.filename).localeCompare(String(b.taskname || b.filename), 'zh');
+        });
+    }
+
+    var _configFetchSeq = 0;   // 请求序号：撤销/应用等操作触发的刷新，和 1.5s 定时轮询可能并发，
+                                // 谁的响应后到就该以谁为准——不加这个的话，旧请求的响应可能在新请求之后才回来，
+                                // 把刚撤销好的最新状态重新覆盖回撤销前的样子（就是「有时候撤销了但页面还显示已修改」那个 bug）。
+    function refreshConfigList() {
+        var seq = ++_configFetchSeq;
+        return fetch('/api/config/list')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (seq !== _configFetchSeq) return;   // 已经有更新的请求发出去了，这次的结果是过期数据，丢弃
+                var tbody = document.getElementById('config-tbody');
+                var configs = sortConfigs(data.configs || []);
+                lastConfigs = configs;
+                if (configs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="color:#999;">暂无配置文件。</td></tr>';
+                } else {
+                    tbody.innerHTML = configs.map(buildRow).join('');
+                }
+                var pendingAll = configs.filter(function (c) {
+                    return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
+                });
+                // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
+                var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
+                document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
+                document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
+                document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
+                if (window.updateNavBadges) updateNavBadges(data.notifications);
+            })
+            .catch(function (e) { console.error('刷新配置列表失败:', e); });
+    }
+
+    function toggleConfig(filename, enabled) {
+        var verb = enabled ? '启用' : '停用';
+        if (!confirm('确定' + verb + ' ' + filename + ' 吗？\n' + (enabled ? '将立即启动该任务。' : '正在录制的话会被停止。'))) return;
+        fetch('/api/config/toggle/' + encodeURIComponent(filename), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: enabled })
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (!d.ok) alert(d.message || (verb + '失败')); refreshConfigList(); })
+            .catch(function (e) { alert('请求失败: ' + e); });
+    }
+
+    function applyConfig(filename) {
+        if (!confirm('确定应用 ' + filename + ' 的改动吗？\n对应任务若空闲会立即重启生效，正在录制则等空闲后再生效。')) return;
+        fetch('/api/config/apply/' + encodeURIComponent(filename), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { alert(d.message || (d.ok ? '已应用' : '应用失败')); refreshConfigList(); })
+            .catch(function (e) { alert('请求失败: ' + e); });
+    }
+
+    function revertConfig(filename) {
+        if (!confirm('确定撤销 ' + filename + ' 的未应用改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。')) return;
+        fetch('/api/config/revert/' + encodeURIComponent(filename), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { if (!d.ok) alert(d.message || '撤销失败'); refreshConfigList(); })
+            .catch(function (e) { alert('请求失败: ' + e); });
+    }
+
+    function deferConfig(filename) {   // 忽略：消红点，改动下次重启自然生效
+        fetch('/api/config/defer/' + encodeURIComponent(filename), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function () { refreshConfigList(); });
+    }
+
+    function undeferConfig(filename) {   // 取消忽略：重新进入待应用提醒
+        fetch('/api/config/undefer/' + encodeURIComponent(filename), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function () { refreshConfigList(); });
+    }
+
+    function pendingNames() {
+        return (lastConfigs || []).filter(function (c) {
+            return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
+        });
+    }
+
+    function applyAll() {
+        if (!confirm('确定应用所有待应用的改动吗？')) return;
+        var names = pendingNames().filter(function (c) { return !c.is_global; })   // global 只能重启生效
+            .map(function (c) { return c.filename; });
+        Promise.all(names.map(function (fn) {
+            return fetch('/api/config/apply/' + encodeURIComponent(fn), { method: 'POST' });
+        })).then(function () { refreshConfigList(); });
+    }
+
+    function revertAll() {
+        if (!confirm('确定撤销所有未应用的改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。')) return;
+        var names = pendingNames().map(function (c) { return c.filename; });
+        Promise.all(names.map(function (fn) {
+            return fetch('/api/config/revert/' + encodeURIComponent(fn), { method: 'POST' });
+        })).then(function () { refreshConfigList(); });
+    }
+
+    function deferAll() {
+        fetch('/api/config/defer_all', { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { alert(d.message || '已忽略'); refreshConfigList(); });
+    }
+
+    // 事件委托：动态行里的按钮
+    document.getElementById('config-tbody').addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t.dataset || !t.dataset.fn) return;
+        if (t.classList.contains('op-toggle'))    toggleConfig(t.dataset.fn, t.dataset.en === '1');
+        else if (t.classList.contains('op-diff')) openDiff(t.dataset.fn, {
+            canApply: t.dataset.apply === '1', applyDisabled: t.dataset.applyDisabled === '1',
+            canDefer: t.dataset.defer === '1', canUndefer: t.dataset.undefer === '1'
+        });
+        else if (t.classList.contains('op-edit')) openEdit(t.dataset.fn);
+    });
+
+    startPolling(refreshConfigList, 1500);
+</script>
+
+<script>
+    // ===================== Cookie 续期 =====================
+    // esc() 复用上面 Config 脚本里定义的同名函数；STATUS_META/buildRow 与 Config 冲突，这里改名。
+    var PLATFORM_META = {
+        'bilibili': 'B站',
+        'acfun':    'AcFun',
+        'douyin':   '抖音',
+        'douyu':    '斗鱼',
+        'unknown':  '未知',
+    };
+    var COOKIE_STATUS_META = {
+        'valid':         { text: '有效',     color: '#1a8917' },
+        'expiring_soon': { text: '即将过期', color: '#e08e00' },
+        'expired':       { text: '已过期',   color: '#c00'    },
+        'unknown':       { text: '未知',     color: '#888'    },
+    };
+
+    function fmtTime(ts) {
+        if (!ts) return '未知';
+        var d = new Date(ts * 1000);
+        return '<div style="white-space:nowrap;">' + d.toLocaleDateString() + '</div>' +
+               '<div style="white-space:nowrap;color:#999;">' + d.toLocaleTimeString() + '</div>';
+    }
+
+    function buildCookieRow(c) {
+        var meta = COOKIE_STATUS_META[c.status] || COOKIE_STATUS_META['unknown'];
+        var statusCell = '<span style="white-space:nowrap;color:' + meta.color + ';font-weight:bold;">● ' + meta.text + '</span>';
+
+        var opsCell;
+        var renewBtn = '<button class="op-renew" data-fn="' + esc(c.filename) + '">更新</button>';
+        var loginBtn = '<button class="op-login" data-fn="' + esc(c.filename) + '" data-platform="' +
+            esc(c.platform) + '" data-account="' + esc(c.account) + '">重新登录</button>';
+        // 只有能真正延长有效期的平台才显示“更新”：B站（刷新令牌）、斗鱼（LTP0 换票）。
+        // A站/抖音没有续期接口，到期只能重新登录。
+        if (c.platform === 'bilibili' || c.platform === 'douyu') {
+            opsCell = '<span style="white-space:nowrap;">' + loginBtn + ' ' + renewBtn + '</span>';
+        } else if (c.browser_login) {
+            opsCell = loginBtn;
+        } else {
+            opsCell = '—';
+        }
+
+        return '<tr>' +
+            '<td style="white-space:nowrap;">' + esc(PLATFORM_META[c.platform] || c.platform) + '</td>' +
+            '<td style="white-space:nowrap;">' + esc(c.account) + '</td>' +
+            '<td>' + fmtTime(c.expires_at) + '</td>' +
+            '<td>' + statusCell + '</td>' +
+            '<td>' + opsCell + '</td>' +
+            '</tr>';
+    }
+
+    function refreshCookiesList() {
+        return fetch('/api/cookies/list')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                var tbody = document.getElementById('cookies-tbody');
+                var cookies = data.cookies || [];
+                if (cookies.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="color:#999;">暂无 cookie 文件。</td></tr>';
+                } else {
+                    tbody.innerHTML = cookies.map(buildCookieRow).join('');
+                }
+            })
+            .catch(function (e) { console.error('刷新 cookie 列表失败:', e); });
+    }
+
+    function renewCookie(filename) {
+        if (!confirm('确定更新 ' + filename + ' 吗？')) return;
+        fetch('/api/cookies/renew/' + encodeURIComponent(filename), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { alert(d.message || (d.ok ? '更新成功' : '更新失败')); refreshCookiesList(); })
+            .catch(function (e) { alert('请求失败: ' + e); });
+    }
+
+    var COOKIE_PREFIX = { 'bilibili': 'b站_', 'acfun': 'A站_', 'douyin': '抖音_', 'douyu': '斗鱼_' };
+    var loginRunning = false;
+
+    function setLoginMsg(text, color) {
+        var el = document.getElementById('login-msg');
+        el.textContent = text || '';
+        el.style.color = color || '#aaa';
+    }
+
+    function updateLoginFileHint() {
+        var platform = document.getElementById('login-platform').value;
+        var account = document.getElementById('login-account').value.trim() || '名字';
+        document.getElementById('login-file-hint').textContent = COOKIE_PREFIX[platform] + account;
+    }
+
+    // 传了 platform/account 就是某一行的“重新登录”：平台和名字锁定不可改
+    function openLoginDialog(platform, account) {
+        var fixed = !!platform;
+        var sel = document.getElementById('login-platform');
+        var input = document.getElementById('login-account');
+        sel.value = platform || 'bilibili';
+        input.value = account || '';
+        sel.disabled = input.disabled = fixed;
+        document.getElementById('login-title').textContent = fixed ? '重新登录' : '新增账号';
+        document.getElementById('login-start-btn').disabled = loginRunning;
+        if (!loginRunning) setLoginMsg('');
+        updateLoginFileHint();
+        document.getElementById('login-overlay').style.display = 'flex';
+        if (!fixed) input.focus();
+    }
+
+    function closeLoginDialog() {
+        document.getElementById('login-overlay').style.display = 'none';
+    }
+
+    function submitLoginDialog() {
+        if (loginRunning) return;
+        var platform = document.getElementById('login-platform').value;
+        var account = document.getElementById('login-account').value.trim();
+        if (!account) { setLoginMsg('请先起一个名字', '#c00'); return; }
+        loginRunning = true;
+        document.getElementById('login-start-btn').disabled = true;
+        setLoginMsg('正在打开登录窗口…');
+        fetch('/api/cookies/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ platform: platform, account: account }),
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok) { finishLogin(d.message || '登录失败', false); return; }
+                pollLogin(d.filename);
+            })
+            .catch(function (e) { finishLogin('请求失败: ' + e, false); });
+    }
+
+    function finishLogin(message, ok) {
+        loginRunning = false;
+        document.getElementById('login-start-btn').disabled = false;
+        setLoginMsg(message, ok ? '#1a8917' : '#c00');
+        refreshCookiesList();
+    }
+
+    function pollLogin(filename) {
+        fetch('/api/cookies/login_status/' + encodeURIComponent(filename))
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.state === 'running') {
+                    setLoginMsg(d.message);
+                    setTimeout(function () { pollLogin(filename); }, 2000);
+                    return;
+                }
+                finishLogin(d.message, d.state === 'ok');
+            })
+            .catch(function () { setTimeout(function () { pollLogin(filename); }, 3000); });
+    }
+
+    document.getElementById('login-platform').addEventListener('change', updateLoginFileHint);
+    document.getElementById('login-account').addEventListener('input', updateLoginFileHint);
+
+    document.getElementById('cookies-tbody').addEventListener('click', function (e) {
+        var t = e.target;
+        if (!t.dataset || !t.dataset.fn) return;
+        if (t.classList.contains('op-renew')) renewCookie(t.dataset.fn);
+        if (t.classList.contains('op-login')) openLoginDialog(t.dataset.platform, t.dataset.account);
+    });
+
+    startPolling(refreshCookiesList, 5000);
+</script>
+{% endblock %}

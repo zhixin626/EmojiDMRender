@@ -1,0 +1,77 @@
+# 单主播任务配置模板（首次运行会自动复制到 configs/example.yml）。
+# 新建任务时复制本文件并改名为 <主播名>.yml，把下方 enable 改为 true 并修改直播间地址。
+
+enable: false
+
+common_event_args:
+  auto_render: true
+  auto_transcode: false
+  auto_upload: false
+  auto_clean: true
+  auto_merge: true
+
+bark_args:
+  # 开启需先在 .login_info/.env 配置 BARK_KEY=你的Key
+  is_bark: false
+  sound: birdsong
+
+merge_args:
+  merge_type: [dm_video]
+  is_amplify: false
+  extra_gain_db: 0
+
+render_args:
+  overlay:
+    r2l:
+      danmaku:
+        # 可选：为指定用户 UID 开启 VIP 胶囊边框，例如：
+        # vip_users:
+        #   '123456': ~
+        vip_users: ~
+
+download_args:
+  dltype: live
+  url: https://live.bilibili.com/123456
+  output_dir: Tasks文件/示例主播
+  stream_args:
+    advanced_args:
+      default_resolution: [1920, 1080]
+      # 可选：在固定开播时段提高检测频率
+      # check_policy:
+      #   enabled: true
+      #   ranges:
+      #     - {start: '20:00', end: '20:15', interval: 15}
+  danmaku_args:
+    stream_option:
+      # 抖音 / B站弹幕认证 Cookie（在 WebUI 登录账号后填 .login_info/<账号文件>.json）
+      dm_cookie_path: ~
+
+upload_args:
+  dm_video:
+    target: bilibili
+    account: b站_主账号
+    tid: 65
+    cover:
+      mode: render_template
+      name: '{STREAMER.NAME}'
+      name_color: '#83C167'
+    title: '[{STREAMER.NAME}] {STIME.MONTH}月{STIME.DAY}日直播回放(弹幕版)'
+    dynamic: '{STREAMER.NAME} {STIME.YEAR}年{STIME.MONTH}月{STIME.DAY}日直播回放！'
+    tag: 直播回放
+    # 可选：自动加入 B站合集
+    # add_to_list: true
+    # season_id: 123456
+    auto_append_period: daily
+    watermark: 0
+    space_hidden: 0
+
+clean_args:
+  raw_video:
+    method: send2trash
+  danmaku_file:
+    method: send2trash
+  merge_source:
+    method: send2trash
+    delay: 0
+  dm_video:
+    method: send2trash

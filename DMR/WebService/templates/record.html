@@ -1,0 +1,565 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+    #recording-tasks .rec-time {
+        width: 12rem;
+        min-width: 12rem;
+        max-width: 12rem;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+</style>
+<div class="card">
+    <h2>正在录制</h2>
+    <div id="recording-tasks" class="table-scroll">
+        {% if recording_tasks %}
+        <table>
+            <thead>
+                <tr>
+                    <th>任务名</th>
+                    <th>平台</th>
+                    <th>直播间</th>
+                    <th>状态</th>
+                    <th>时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for task in recording_tasks %}
+                <tr>
+                    <td>{{ task.name }}</td>
+                    <td>{{ task.platform }}</td>
+                    <td><a href="{{ task.url }}" target="_blank">链接</a></td>
+                    <td><span class="status-badge status-{{ 'running' if task.status == 1 else ('replay' if task.status == 2 else ('stopping' if task.status == 3 else 'stopped')) }}">{{ '录制中' if task.status == 1 else ('回放中' if task.status == 2 else ('等待确认下播' if task.status == 3 else '未开播')) }}</span></td>
+                    <td class="rec-time" data-task="{{ task.name }}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
+                    <td>
+                        <div class="btn-row">
+                        {% if task.status == 1 %}
+                        <button onclick="taskCmd('{{ task.name }}','segment')" class="btn-sm">分段</button>
+                        <button onclick="openOffline('{{ task.name }}')" class="btn-sm">下播</button>
+                        {% elif task.status == 2 %}
+                        <button onclick="taskCmd('{{ task.name }}','force_live')" class="btn-sm">开播</button>
+                        {% elif task.status == 3 %}
+                        <button onclick="taskCmd('{{ task.name }}','offline')" class="btn-sm">直接下播</button>
+                        {% else %}
+                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-sm">立即检测</button>
+                        {% endif %}
+                        <button onclick="openStatusInfo('{{ task.name }}')" class="btn-sm">详情</button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>当前没有正在录制的任务。</p>
+        {% endif %}
+    </div>
+</div>
+
+<div id="status-info-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeStatusInfo()">
+    <div class="tp-modal" style="width:420px;max-width:92vw;">
+        <h3><span id="si-taskname"></span></h3>
+        <div id="si-content" style="font-size:0.9rem;max-height:60vh;overflow:auto;"></div>
+        <div class="tp-buttons">
+            <button class="tp-btn-close" onclick="closeStatusInfo()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div id="offline-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeOffline()">
+    <div class="tp-modal">
+        <h3>下播 - <span id="ol-taskname"></span></h3>
+        <div style="display:flex;flex-direction:column;gap:10px;margin:6px 0;">
+            <button onclick="offlineNow()" style="padding:8px;cursor:pointer;color:#000;border-color:#ff6b6b;">直接下播</button>
+            <button onclick="offlineEditTime()" style="padding:8px;cursor:pointer;color:#000;">修改下播时间</button>
+        </div>
+        <div id="ol-current" style="font-size:0.82rem;color:#999;text-align:center;"></div>
+        <div class="tp-buttons">
+            <button class="tp-btn-close" onclick="closeOffline()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<div id="time-picker-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeTimePicker()">
+    <div class="tp-modal">
+        <h3>修改下播时间 - <span id="tp-taskname"></span></h3>
+        <div style="font-size:0.82rem;color:#999;text-align:center;margin-bottom:4px;">设置「定时下播」（到点自动下播）：</div>
+        <div class="tp-wheels">
+            <div class="tp-wheel" id="tp-hours"></div>
+            <div class="tp-colon">:</div>
+            <div class="tp-wheel" id="tp-minutes"></div>
+            <div class="tp-highlight"></div>
+        </div>
+        <div class="tp-buttons">
+            <button class="tp-btn-close" onclick="closeTimePicker()">关闭</button>
+            <button class="tp-btn-clear" onclick="tpClear()">取消定时</button>
+            <button onclick="tpConfirm()">设为定时</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 任务名 -> {force_offline_time}，用于「下播」弹窗显示当前定时
+    let taskInfoMap = {};
+    let latestRecordingTaskMap = {};
+    // 同一标签页内跨页面保留；关闭标签页后清空。未开播/回放默认隐藏，
+    // 录制中/等待下播默认显示。
+    const TASK_TIME_VISIBILITY_KEY = 'record_task_time_visibility';
+    const taskTimeVisibility = new Map();
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(TASK_TIME_VISIBILITY_KEY) || '{}');
+        Object.entries(saved).forEach(([taskname, visible]) => {
+            taskTimeVisibility.set(taskname, Boolean(visible));
+        });
+    } catch (_) {
+        sessionStorage.removeItem(TASK_TIME_VISIBILITY_KEY);
+    }
+    {% for task in recording_tasks %}
+    taskInfoMap[{{ task.name | tojson }}] = { force_offline_time: {{ task.force_offline_time | tojson }} };
+    latestRecordingTaskMap[{{ task.name | tojson }}] = {{ task | tojson }};
+    {% endfor %}
+    Object.values(latestRecordingTaskMap).forEach(task => { task._clientReceivedAt = Date.now() / 1000; });
+
+    function formatClock(total) {
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        return h > 0
+            ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+            : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // 服务器给的是收到那一刻的秒数，本地按经过的时间推算，不依赖两端时钟一致
+    function secondsSinceReceived(task) {
+        return Date.now() / 1000 - task._clientReceivedAt;
+    }
+
+    function formatCountdown(task, value) {
+        if (value === null || value === undefined) return null;
+        return formatClock(Math.max(0, Math.ceil(Number(value) - secondsSinceReceived(task))));
+    }
+
+    function formatElapsed(task, value) {
+        if (value === null || value === undefined) return null;
+        return formatClock(Math.max(0, Math.floor(Number(value) + secondsSinceReceived(task))));
+    }
+
+    function taskTimeIsVisible(task) {
+        if (taskTimeVisibility.has(task.name)) return taskTimeVisibility.get(task.name);
+        return task.status === 1 || task.status === 3;
+    }
+
+    function saveTaskTimeVisibility() {
+        try {
+            sessionStorage.setItem(
+                TASK_TIME_VISIBILITY_KEY,
+                JSON.stringify(Object.fromEntries(taskTimeVisibility))
+            );
+        } catch (_) {}
+    }
+
+    function taskTimeHTML(task) {
+        if (!taskTimeIsVisible(task)) return '—';
+        if (task.status === 1) {
+            const segment = formatElapsed(task, task.segment_elapsed) || '-';
+            const live = formatElapsed(task, task.live_elapsed) || '-';
+            return `分段 ${segment}<br>本场 ${live}`;
+        }
+        if (task.status === 3) {
+            const value = formatCountdown(task, task.stop_wait_remaining);
+            return value === null ? '确认下播中…' : `剩余 ${value}`;
+        }
+        const value = formatCountdown(task, task.next_check_remaining);
+        if (task.status === 2) {
+            return value === null ? '即将检测…' : `下次状态检测 ${value}`;
+        }
+        return value === null ? '即将检测…' : `下次开播检测 ${value}`;
+    }
+
+    function updateTaskTimeCell(cell, task) {
+        const html = taskTimeHTML(task);
+        if (cell.innerHTML !== html) cell.innerHTML = html;
+    }
+
+    function toggleTaskTime(cell) {
+        const task = latestRecordingTaskMap[cell.dataset.task];
+        if (!task) return;
+        taskTimeVisibility.set(task.name, !taskTimeIsVisible(task));
+        saveTaskTimeVisibility();
+        updateTaskTimeCell(cell, task);
+    }
+
+    function checkLiveNow(button, taskname) {
+        if (button.disabled) return;
+        const oldText = button.textContent;
+        button.disabled = true;
+        button.textContent = '检测中…';
+        setTimeout(() => {
+            if (button.isConnected) {
+                button.disabled = false;
+                button.textContent = oldText;
+            }
+        }, 3000);
+        fetch(`/api/tasks/${encodeURIComponent(taskname)}/check_live`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (d.status !== 'success') alert('失败: ' + d.message);
+        })
+        .catch(e => alert('请求失败: ' + e));
+    }
+
+    function taskCmd(taskname, action) {
+        if (action === 'force_offline_time') {
+            openTimePicker(taskname);
+            return;
+        }
+        const labels = { segment: '手动分段', offline: '直接下播（跳过确认等待，立即触发合并/上传）', force_live: '手动开播' };
+        if (!confirm(`确定要对 ${taskname} 执行「${labels[action]}」吗？`)) return;
+        sendTaskCmd(taskname, action, {});
+    }
+
+    function sendTaskCmd(taskname, action, body) {
+        fetch(`/api/tasks/${encodeURIComponent(taskname)}/${action}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        })
+        .then(r => r.json())
+        .then(d => {
+            if (d.status === 'success') {
+                if (action === 'force_offline_time') alert(d.message);
+            } else {
+                alert('失败: ' + d.message);
+            }
+        })
+        .catch(e => alert('请求失败: ' + e));
+    }
+
+    /* ---- 时间滚轮选择器 ---- */
+    const TP_ITEM_H = 40;
+    let tpTask = null;
+
+    // 循环滚轮：内容重复3份，初始定位中间一份；滚到首尾副本时静默平移回中间（数值相同，视觉无感知）
+    function tpInitWheel(el, count) {
+        el.dataset.tpCount = count;
+        let html = '<div class="tp-spacer"></div>';
+        for (let i = 0; i < count * 3; i++) {
+            html += `<div class="tp-item">${String(i % count).padStart(2, '0')}</div>`;
+        }
+        html += '<div class="tp-spacer"></div>';
+        el.innerHTML = html;
+        el.querySelectorAll('.tp-item').forEach((item, i) => {
+            item.addEventListener('click', () => el.scrollTo({ top: i * TP_ITEM_H, behavior: 'smooth' }));
+        });
+
+        let scrollTimer = null;
+        el.addEventListener('scroll', () => {
+            tpHighlight(el);
+            clearTimeout(scrollTimer);
+            scrollTimer = setTimeout(() => tpSettle(el), 150);
+        });
+    }
+
+    function tpRawIndex(el) {
+        const total = parseInt(el.dataset.tpCount, 10) * 3;
+        return Math.min(total - 1, Math.max(0, Math.round(el.scrollTop / TP_ITEM_H)));
+    }
+
+    function tpValue(el) {
+        return tpRawIndex(el) % parseInt(el.dataset.tpCount, 10);
+    }
+
+    function tpHighlight(el) {
+        const idx = tpRawIndex(el);
+        el.querySelectorAll('.tp-item').forEach((it, i) => it.classList.toggle('tp-active', i === idx));
+    }
+
+    // 滚动停止后：若停在首尾副本则瞬时跳回中间副本等值位置（视觉无变化），保证循环
+    function tpSettle(el) {
+        const count = parseInt(el.dataset.tpCount, 10);
+        const idx = tpRawIndex(el);
+        if (idx < count || idx >= count * 2) {
+            el.scrollTop = (count + (idx % count)) * TP_ITEM_H;
+            tpHighlight(el);
+        }
+    }
+
+    // 下播选择弹窗：直接下播 / 修改下播时间
+    let olTask = null;
+    function openOffline(taskname) {
+        olTask = taskname;
+        document.getElementById('ol-taskname').textContent = taskname;
+        const cur = (taskInfoMap[taskname] || {}).force_offline_time;
+        document.getElementById('ol-current').textContent = cur ? `当前定时下播：${cur}` : '当前未设置定时下播';
+        document.getElementById('offline-overlay').style.display = 'flex';
+    }
+    function closeOffline() {
+        document.getElementById('offline-overlay').style.display = 'none';
+    }
+    function offlineNow() {
+        if (!confirm(`确定要对 ${olTask} 直接下播吗？`)) return;
+        const t = olTask;
+        closeOffline();
+        sendTaskCmd(t, 'offline', {});
+    }
+    function offlineEditTime() {
+        const t = olTask;
+        closeOffline();
+        openTimePicker(t);
+    }
+
+    function openTimePicker(taskname) {
+        tpTask = taskname;
+        document.getElementById('tp-taskname').textContent = taskname;
+        document.getElementById('time-picker-overlay').style.display = 'flex';
+        const now = new Date();
+        const hw = document.getElementById('tp-hours');
+        const mw = document.getElementById('tp-minutes');
+        hw.scrollTop = (parseInt(hw.dataset.tpCount, 10) + now.getHours()) * TP_ITEM_H;
+        mw.scrollTop = (parseInt(mw.dataset.tpCount, 10) + now.getMinutes()) * TP_ITEM_H;
+        tpHighlight(hw);
+        tpHighlight(mw);
+    }
+
+    function closeTimePicker() {
+        document.getElementById('time-picker-overlay').style.display = 'none';
+    }
+
+    // 处理状态：各 status 的中文 + 颜色
+    const PIPE_STATUS = {
+        ready:'就绪', rendering:'渲染中', uploading:'上传中', uploaded:'已上传',
+        cleaning:'清理中', cleaned:'已清理', merging:'合并中', merged:'已合并',
+        holding:'挂起', render_failed:'渲染失败',
+    };
+    const PIPE_COLOR = {
+        rendering:'#4ea1ff', uploading:'#4ea1ff', merging:'#4ea1ff', cleaning:'#888',
+        ready:'#4caf50', uploaded:'#4caf50', merged:'#4caf50', cleaned:'#888',
+        holding:'#e90', render_failed:'#c00',
+    };
+    // 状态弹窗：打开后定时轮询 json 记录；内容签名没变就不重建 DOM，避免选不中文字
+    let _siTask = null, _siTimer = null, _siSig = '';
+
+    function openStatusInfo(taskname) {
+        _siTask = taskname;
+        _siSig = '';
+        document.getElementById('si-taskname').textContent = taskname;
+        document.getElementById('si-content').innerHTML = '<p style="color:#999;">加载中...</p>';
+        document.getElementById('status-info-overlay').style.display = 'flex';
+        siRefresh();
+        if (_siTimer) clearInterval(_siTimer);
+        _siTimer = setInterval(siRefresh, 2000);
+    }
+
+    function siRefresh() {
+        if (!_siTask) return;
+        const task = _siTask;
+        fetch(`/api/tasks/${encodeURIComponent(task)}/pipeline`)
+            .then(r => r.json())
+            .then(data => { if (_siTask === task) renderPipeline(data); })
+            .catch(() => {
+                if (_siTask === task && _siSig !== '__err__') {
+                    _siSig = '__err__';
+                    document.getElementById('si-content').innerHTML = '<p style="color:#c00;">加载失败</p>';
+                }
+            });
+    }
+
+    // 一格 = 某分段某 dtype 的 {status, file}；状态着色，鼠标悬停看文件名
+    function pcell(c) {
+        if (!c || !c.status) return '<span style="color:#555;">-</span>';
+        const t = c.file ? ` title="${c.file.replace(/"/g, '&quot;')}"` : '';
+        return `<span style="color:${PIPE_COLOR[c.status] || '#ccc'};"${t}>${PIPE_STATUS[c.status] || c.status}</span>`;
+    }
+
+    function renderPipeline(data) {
+        const groups = (data && data.groups) || [];
+        // 只对“会变的内容”算签名（不含 updated_at），没变就不动 DOM
+        const sig = JSON.stringify(groups.map(g => [g.group_id, g.is_live_end, g.segments]));
+        if (sig === _siSig) return;
+        _siSig = sig;
+
+        if (!groups.length) {
+            document.getElementById('si-content').innerHTML ='<p style="color:#999;text-align:center;">暂无本场记录</p>';
+            return;
+        }
+        let html = '';
+        groups.forEach(g => {
+            const sd = g.session || {};
+            const meta = [];
+            if (sd.stime) meta.push(`开播 ${sd.stime}`);
+            if (sd.etime) meta.push(`下播 ${sd.etime}`);
+            if (sd.totaltime) meta.push(`时长 ${sd.totaltime}`);
+            if (sd.total_revenue) meta.push(`营收 ${sd.total_revenue}`);
+            const metaLine = meta.length ? `<div style="color:#777;font-size:0.75rem;margin-bottom:4px;">${meta.join('<br>')}</div>` : '';
+            html += `<div style="margin-bottom:12px;">
+                <div style="color:#888;font-size:0.8rem;margin-bottom:2px;">场次 ${g.group_id} ${g.is_live_end ? '（已下播，处理中）' : '（直播进行中）'}${g.updated_at ? `<br>· 更新于 ${g.updated_at.replace('T', ' ')}` : ''}</div>
+                ${metaLine}`;
+            // 开播后到切出第一个分段之前 segments 为空，此时别画空表格
+            if (!g.segments.length) {
+                html += '<div style="color:#999;font-size:0.85rem;">录制中，第一个分段尚未完成。</div></div>';
+                return;
+            }
+            html += `<table style="width:100%;font-size:0.85rem;border-collapse:collapse;">
+                    <thead><tr style="color:#999;">
+                        <th style="text-align:left;padding:2px 6px;">段</th>
+                        <th style="text-align:left;padding:2px 6px;">录制</th>
+                        <th style="text-align:left;padding:2px 6px;">弹幕文件</th>
+                        <th style="text-align:left;padding:2px 6px;">弹幕版</th>
+                        <th style="text-align:left;padding:2px 6px;">转码</th>
+                    </tr></thead><tbody>`;
+            g.segments.forEach(s => {
+                html += `<tr>
+                    <td style="padding:2px 6px;">${s.seg}</td>
+                    <td style="padding:2px 6px;">${pcell(s.raw_video)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.danmaku_file)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.dm_video)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.transcoded_video)}</td>
+                </tr>`;
+            });
+            html += '</tbody></table></div>';
+        });
+        document.getElementById('si-content').innerHTML = html;
+    }
+
+    function closeStatusInfo() {
+        _siTask = null;
+        if (_siTimer) { clearInterval(_siTimer); _siTimer = null; }
+        document.getElementById('status-info-overlay').style.display = 'none';
+    }
+
+    function tpConfirm() {
+        const h = tpValue(document.getElementById('tp-hours'));
+        const m = tpValue(document.getElementById('tp-minutes'));
+        const t = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        closeTimePicker();
+        sendTaskCmd(tpTask, 'force_offline_time', { time: t });
+        tpUpdateStatusInfo(t);
+    }
+
+    function tpClear() {
+        closeTimePicker();
+        sendTaskCmd(tpTask, 'force_offline_time', { time: '' });
+        tpUpdateStatusInfo('');
+    }
+
+    // 设置/取消定时后，更新本地缓存，让下次打开「下播」弹窗显示最新定时
+    function tpUpdateStatusInfo(t) {
+        if (taskInfoMap[tpTask]) taskInfoMap[tpTask].force_offline_time = t;
+    }
+
+    tpInitWheel(document.getElementById('tp-hours'), 24);
+    tpInitWheel(document.getElementById('tp-minutes'), 60);
+
+    function taskBtnsHTML(name, status) {
+        let html = '<div class="btn-row">';
+        if (status === 1) {
+            html += `
+                <button onclick="taskCmd('${name}','segment')" class="btn-sm">分段</button>
+                <button onclick="openOffline('${name}')" class="btn-sm">下播</button>`;
+        } else if (status === 2) {
+            html += `<button onclick="taskCmd('${name}','force_live')" class="btn-sm">开播</button>`;
+        } else if (status === 3) {
+            html += `<button onclick="taskCmd('${name}','offline')" class="btn-sm">直接下播</button>`;
+        } else {
+            html += `<button onclick="checkLiveNow(this,'${name}')" class="btn-sm">立即检测</button>`;
+        }
+        html += `<button onclick="openStatusInfo('${name}')" class="btn-sm">详情</button>`;
+        html += '</div>';
+        return html;
+    }
+
+    // ---- 排序：点表头切列、再点同列切升降；存 localStorage 刷新后保留 ----
+    var recSort = { key: localStorage.getItem('rec_sort_key') || 'name',
+                    dir: localStorage.getItem('rec_sort_dir') || 'asc' };
+    function setRecSort(key) {
+        if (recSort.key === key) recSort.dir = (recSort.dir === 'asc' ? 'desc' : 'asc');
+        else { recSort.key = key; recSort.dir = 'asc'; }
+        localStorage.setItem('rec_sort_key', recSort.key);
+        localStorage.setItem('rec_sort_dir', recSort.dir);
+        window._recSig = null;   // 强制重建一次
+        refreshTasks();
+    }
+    window.setRecSort = setRecSort;
+
+    function sortRecTasks(tasks) {
+        var k = recSort.key, dir = recSort.dir === 'desc' ? -1 : 1;
+        return tasks.slice().sort(function (a, b) {
+            var cmp = (k === 'status')
+                ? (a.status - b.status)
+                : String(a[k] || '').localeCompare(String(b[k] || ''), 'zh');
+            if (cmp === 0 && k !== 'name') cmp = String(a.name).localeCompare(String(b.name), 'zh');  // 同值按任务名兜底
+            return cmp * dir;
+        });
+    }
+    function recArrow(key) {
+        return recSort.key === key ? (recSort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+    }
+    function recTh(key, label) {
+        return '<th onclick="setRecSort(\'' + key + '\')" style="cursor:pointer;user-select:none;" title="点击排序">' + label + recArrow(key) + '</th>';
+    }
+
+    function refreshTasks() {
+        return fetch('/api/tasks')
+            .then(response => response.json())
+            .then(data => {
+                const recordingDiv = document.getElementById('recording-tasks');
+                latestRecordingTaskMap = {};
+                data.recording_tasks.forEach(task => {
+                    task._clientReceivedAt = Date.now() / 1000;
+                    taskInfoMap[task.name] = { force_offline_time: task.force_offline_time };
+                    latestRecordingTaskMap[task.name] = task;
+                });
+                if (data.recording_tasks.length > 0) {
+                    const tasks = sortRecTasks(data.recording_tasks);
+                    // 结构签名：排除每秒变化的时长，只有任务/状态/按钮/排序变了才重建整张表
+                    const sig = JSON.stringify(tasks.map(t =>
+                        [t.name, t.platform, t.url, t.status, t.output_dir]));
+                    if (sig !== window._recSig) {
+                        window._recSig = sig;
+                        let html = '<table><thead><tr>' +
+                            recTh('name', '任务名') + recTh('platform', '平台') +
+                            '<th>直播间</th>' + recTh('status', '状态') +
+                            '<th>时间</th><th>操作</th></tr></thead><tbody>';
+                        tasks.forEach(task => {
+                            const statusClass = task.status === 1 ? 'status-running' : (task.status === 2 ? 'status-replay' : (task.status === 3 ? 'status-stopping' : 'status-stopped'));
+                            const statusText = task.status === 1 ? '录制中' : (task.status === 2 ? '回放中' : (task.status === 3 ? '等待确认下播' : '未开播'));
+                            html += `<tr>
+                                <td>${task.output_dir ? `<button title="打开文件夹" onclick='openPath(${JSON.stringify(task.output_dir)},"folder")' style="background:none;border:none;cursor:pointer;font-size:16px;margin-right:6px;padding:0;vertical-align:middle;">📁</button>` : ''}${task.name}</td>
+                                <td>${task.platform}</td>
+                                <td><a href="${task.url}" target="_blank">链接</a></td>
+                                <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+                                <td class="rec-time" data-task="${task.name}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
+                                <td>${taskBtnsHTML(task.name, task.status)}</td>
+                            </tr>`;
+                        });
+                        html += '</tbody></table>';
+                        recordingDiv.innerHTML = html;
+                    }
+                    updateTaskTimes();
+                } else if (window._recSig !== 'empty') {
+                    window._recSig = 'empty';
+                    recordingDiv.innerHTML = '<p>当前没有正在录制的任务。</p>';
+                }
+                if (window.updateNavBadges) updateNavBadges(data.notifications);
+            })
+            .catch(error => console.error('Error refreshing tasks:', error));
+    }
+
+    // 时长和倒计时每秒原地更新，不重建行。
+    function updateTaskTimes() {
+        document.querySelectorAll('#recording-tasks .rec-time').forEach(el => {
+            const task = latestRecordingTaskMap[el.dataset.task];
+            if (task) updateTaskTimeCell(el, task);
+        });
+    }
+
+    startPolling(refreshTasks, 3000);
+    startPolling(updateTaskTimes, CLOCK_TICK_MS);
+</script>
+{% endblock %}

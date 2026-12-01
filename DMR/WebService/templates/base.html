@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="theme-color" content="#1e1e1e">
+        <title>DanmakuRender 5</title>
+        <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+        <style>
+          /* ===== 顶栏：导航项(录制/队列/日志/配置)和电源按钮统一为同尺寸矩形，默认无背景、hover 才显示 =====
+             这里的 .nav-links a / .nav-links .power-btn 会盖掉 style.css 里 .nav-links a{margin-left:20px}
+             和 .nav-links button{...} 的旧间距规则，间距改由 .nav-links 的 gap 统一控制。 */
+          .nav-links { display: flex; align-items: center; gap: 12px; }
+          .nav-links a,
+          .nav-links .power-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            box-sizing: border-box; height: 34px; width: 68px; padding: 0 12px; margin: 0;
+            border: none; background: none; border-radius: 6px; position: relative;
+            font-family: inherit; font-size: 1rem; font-weight: bold; color: var(--accent-color);
+            text-decoration: none; cursor: pointer; transition: background 0.15s;
+          }
+          /* opacity:1 !important 抵消全局 button:hover{opacity:0.7}，让 <button> 和 <a> 的 hover 表现一致 */
+          .nav-links a:hover,
+          .nav-links .power-btn:hover { background: rgba(255,255,255,0.1); text-decoration: none; opacity: 1 !important; }
+
+          /* 状态提示浮在 header 自身的下内边距里(header 是 padding:1rem 0)，
+             绝对定位不占布局，所以文字出现/消失时页面不会跳，也不撑高顶栏。
+             right 与 nav 的左右内边距(20px)对齐。 */
+          header { position: relative; }
+          #restart-status {
+            position: absolute; right: 20px; bottom: 4px;
+            font-size: 0.6rem; line-height: 1; color: var(--accent-color);
+          }
+
+          /* 红点改成落在矩形按钮的右上角内侧(原来是贴着纯文字外侧的 -11px) */
+          .nav-dot {
+            display: none;
+            width: 8px; height: 8px;
+            background: #ff4d4f;
+            border-radius: 50%;
+            position: absolute;
+            top: 4px; right: 6px;
+          }
+
+          .power-menu {
+            position: relative; display: inline-flex; flex-direction: column; align-items: center;
+            margin-left: 0;
+          }
+          .power-dropdown {
+            display: none;
+            position: absolute; top: 100%; right: 0; margin-top: 6px;
+            background: var(--card-bg, #1e1e1e); border: 1px solid var(--border-color, #333);
+            border-radius: 8px; padding: 6px; z-index: 100;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+          }
+          /* 下拉项为文字预留统一宽度。 */
+          .power-dropdown .power-item {
+            display: flex; align-items: center; justify-content: center;
+            box-sizing: border-box; height: 34px; width: 68px;
+            padding: 0 10px; margin: 0; background: none; border: none; border-radius: 6px;
+            font-family: inherit; font-size: 0.95rem; font-weight: bold; white-space: nowrap;
+            color: var(--accent-color); text-decoration: none; cursor: pointer; transition: background 0.15s;
+          }
+          .power-dropdown .power-item:hover { background: rgba(255,255,255,0.1); text-decoration: none; opacity: 1 !important; }
+          .power-dropdown .power-item-danger { color: #ff6b6b; }
+          .power-dropdown .power-item:disabled { opacity: 0.5; cursor: default; }
+          .power-dropdown .power-item:disabled:hover { background: none; opacity: 0.5 !important; }
+
+          /* ===== 手机竖屏：标题缩成 DMR，导航按钮按文字宽度排，一行放得下 ===== */
+          @media (max-width: 640px) {
+            nav { padding: 0 10px; gap: 8px; }
+            .logo { font-size: 1.25rem; }
+            .logo-full { display: none; }
+            .logo-short { display: inline; }
+            .nav-links { gap: 2px; }
+            .nav-links a,
+            .nav-links .power-btn { width: auto; min-width: 40px; padding: 0 7px; height: 36px; font-size: 0.95rem; }
+            .nav-dot { top: 3px; right: 2px; }
+            header { margin-bottom: 0.75rem; }
+            #restart-status { right: 10px; }
+          }
+          @media (max-width: 390px) {
+            .nav-links a,
+            .nav-links .power-btn { min-width: 36px; padding: 0 5px; font-size: 0.9rem; }
+          }
+          @media (max-width: 340px) {
+            .logo { display: none; }
+            nav { justify-content: center; }
+          }
+          /* ===== 手机横屏：顶栏变矮 ===== */
+          @media (orientation: landscape) and (max-height: 520px) {
+            .logo { font-size: 1.2rem; }
+            .nav-links a,
+            .nav-links .power-btn { height: 30px; }
+          }
+        </style>
+    </head>
+    <body>
+        <header>
+            <nav>
+                <div class="logo"><span class="logo-full">DanmakuRender 5</span><span class="logo-short">DMR</span></div>
+                <div class="nav-links">
+                    <a href="{{ url_for('record') }}">录制</a>
+                    <a href="{{ url_for('process') }}" style="position:relative;">队列<span class="nav-dot" id="dot-failed"></span></a>
+                    <a href="{{ url_for('logs_page') }}" style="position:relative;">日志<span class="nav-dot" id="dot-logs"></span></a>
+                    <a href="{{ url_for('config_list') }}" style="position:relative;">配置<span class="nav-dot" id="dot-config"></span></a>
+                    <a href="{{ url_for('emojis_page') }}">表情</a>
+                    <div class="power-menu" id="power-menu">
+                        <button class="power-btn" id="btn-power" title="系统操作" aria-label="打开系统操作菜单" onclick="togglePowerMenu(event)">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <circle cx="12" cy="5" r="1.8"/>
+                                <circle cx="12" cy="12" r="1.8"/>
+                                <circle cx="12" cy="19" r="1.8"/>
+                            </svg>
+                        </button>
+                        <div class="power-dropdown" id="power-dropdown">
+                            <button class="power-item" id="item-restart" onclick="triggerRestart()" title="等待所有任务空闲后重启">
+                                <span>重启</span>
+                            </button>
+                            <a href="{{ url_for('logout') }}" class="power-item" title="注销当前登录">
+                                <span>注销</span>
+                            </a>
+                            <button class="power-item power-item-danger" id="item-shutdown" onclick="triggerShutdown()" title="立即退出程序（会打断正在录制的任务）">
+                                <span>退出</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+            <span id="restart-status" role="status" aria-live="polite"></span>
+        </header>
+        <script>
+        // 页面上的秒表按此间隔重算，只在显示变化时写 DOM；间隔远小于 1 秒，跳秒才不会忽快忽慢
+        const CLOCK_TICK_MS = 250;
+
+        // ===== 统一轮询：切到后台标签暂停，切回前台立即刷新一次并恢复轮询 =====
+        function startPolling(fn, interval) {
+            var timer = null, running = false;
+            async function run() {
+                if (running) return;
+                running = true;
+                try { await fn(); } finally { running = false; }
+            }
+            function start() { if (timer) return; run(); timer = setInterval(run, interval); }
+            function stop()  { if (timer) { clearInterval(timer); timer = null; } }
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) stop(); else start();
+            });
+            if (!document.hidden) start();
+            return { start: start, stop: stop, refresh: fn };
+        }
+
+        // ===== 手机竖屏卡片布局：给表格每个单元格标上所在列的表头 =====
+        // style.css 在窄屏下把表格每一行显示成一张卡片，单元格前面的小标签取自 data-label。
+        // 表格大多由 JS 轮询重建，所以用 MutationObserver 在新表格插入后统一补标签，各页面不用改。
+        function labelTables() {
+            document.querySelectorAll('.table-scroll table').forEach(function (table) {
+                var heads = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
+                    return th.textContent.replace(/[▲▼]/g, '').trim();
+                });
+                table.querySelectorAll('tbody > tr').forEach(function (tr) {
+                    Array.prototype.forEach.call(tr.children, function (td, i) {
+                        if (td.tagName !== 'TD' || td.hasAttribute('data-label')) return;
+                        if (td.hasAttribute('colspan')) { td.setAttribute('data-label', ''); return; }
+                        var label = heads[i] || '';
+                        td.setAttribute('data-label', label);
+                        if (i === 0) td.classList.add('td-title');            // 第一列当卡片标题
+                        else if (label === '操作') td.classList.add('td-actions'); // 按钮单独占一行
+                    });
+                });
+            });
+        }
+        var _labelQueued = false;
+        new MutationObserver(function (mutations) {
+            if (_labelQueued) return;
+            // 只关心新插入的元素；秒表每 250ms 改文字不触发重扫
+            var hasElement = mutations.some(function (m) {
+                return Array.prototype.some.call(m.addedNodes, function (n) { return n.nodeType === 1; });
+            });
+            if (!hasElement) return;
+            _labelQueued = true;
+            requestAnimationFrame(function () { _labelQueued = false; labelTables(); });
+        }).observe(document.documentElement, { childList: true, subtree: true });
+        document.addEventListener('DOMContentLoaded', labelTables);
+
+        function _toggleDot(id, show) {
+            var el = document.getElementById(id);
+            if (el) el.style.display = show ? 'inline-block' : 'none';
+        }
+
+        // ===== 进程实例检测：程序重启后自动刷新页面 =====
+        // 记住本次进程的启动ID，轮询发现ID变了(=程序已重启完成、新进程起来了)就 reload。
+        // 走 /api/instance(不需登录)，所以即使重启后登录密钥变了、旧 session 失效也能可靠检测；
+        // reload 后若确实需要重新登录，浏览器会自然跳到登录页——总之不用手动 F5 了。
+        var _instanceId = null;
+        function checkInstance() {
+            return fetch('/api/instance', { cache: 'no-store' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d || !d.id) return;
+                    if (_instanceId === null) { _instanceId = d.id; return; }  // 首次记录，不刷新
+                    if (d.id !== _instanceId) location.reload();               // 进程换了 → 自动刷新
+                })
+                .catch(function () {
+                    if (localStorage.getItem('restart_pending') === '1') {
+                        setRestartStatus('正在重启');
+                    }
+                });
+        }
+        startPolling(checkInstance, 2000);
+
+        // ===== 电源菜单：点图标开合，点外面关闭 =====
+        function togglePowerMenu(e) {
+            e.stopPropagation();
+            const dd = document.getElementById('power-dropdown');
+            dd.style.display = (dd.style.display === 'block') ? 'none' : 'block';
+        }
+        function closePowerMenu() {
+            document.getElementById('power-dropdown').style.display = 'none';
+        }
+        document.addEventListener('click', function (e) {
+            const menu = document.getElementById('power-menu');
+            if (menu && !menu.contains(e.target)) closePowerMenu();
+        });
+
+        // 重启请求的状态统一显示在顶栏下方。
+        function setRestartStatus(text) {
+            const status = document.getElementById('restart-status');
+            if (!status) return;
+            status.textContent = text || '';   // 绝对定位的空 span 本就不可见,无需再切 visibility
+        }
+
+        function setRestartPending() {
+            localStorage.setItem('restart_pending', '1');
+            setRestartStatus('已设置重启');
+        }
+        window.setRestartPending = setRestartPending;
+
+        // 新进程启动后清除状态栏提示。
+        function clearRestartPending() {
+            localStorage.removeItem('restart_pending');
+            setRestartStatus('');
+        }
+        window.clearRestartPending = clearRestartPending;
+
+        // 切页或刷新时立即恢复状态栏提示。
+        if (localStorage.getItem('restart_pending') === '1') setRestartPending();
+
+        // 导航红点：config/failed 为待办型(数量>0亮)；logs_err 为新消息型(localStorage 记已读)
+        function updateNavBadges(n) {
+            if (!n) return;
+            if (n.restart_pending) setRestartPending();
+            else clearRestartPending();
+            _toggleDot('dot-config', (n.config || 0) > 0);
+            _toggleDot('dot-failed', (n.failed || 0) > 0);
+            var err = n.logs_err || 0;
+            if (window.location.pathname === '/logs' && document.visibilityState === 'visible') {
+                localStorage.setItem('seen_logs_err', String(err));   // 正在看日志页 = 已读
+                _toggleDot('dot-logs', false);
+            } else {
+                var seen = parseInt(localStorage.getItem('seen_logs_err') || '0', 10);
+                _toggleDot('dot-logs', err > seen);
+            }
+        }
+
+        // 打开服务端机器的文件夹（mode=folder，复用资源管理器窗口）或文件（mode=file，默认播放器）
+        function openPath(path, mode) {
+            if (!path) { alert('路径为空'); return; }
+            fetch('/api/open', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: path, mode: mode || 'folder' })
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (!d.ok) alert(d.message || '打开失败'); })
+                .catch(function (e) { alert('请求失败: ' + e); });
+        }
+        window.openPath = openPath;
+
+        function triggerRestart() {
+            if (!confirm('确定要在所有任务完成后重启程序吗？')) return;
+            closePowerMenu();
+            fetch('/api/restart', { method: 'POST' })
+                .then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
+                .then(() => setRestartPending())
+                .catch(e => {
+                    alert('请求失败: ' + e);
+                });
+        }
+
+        function triggerShutdown() {
+            if (!confirm('确定要立即退出 DMR 程序吗？正在进行的录制会被中断！')) return;
+            closePowerMenu();
+            const item = document.getElementById('item-shutdown');
+            const label = item.querySelector('span');
+            item.disabled = true;
+            label.textContent = '退出中...';
+            fetch('/api/shutdown', { method: 'POST' })
+                .then(r => r.json())
+                .then(data => {
+                    document.body.innerHTML = '<div style="text-align:center;margin-top:20vh;font-size:1.2rem;">程序已退出，正在关闭页面...</div>';
+                    window.open('', '_self'); window.close();   // 尝试关闭标签页（部分浏览器会拦截非脚本打开的标签）
+                })
+                .catch(e => {
+                    alert('请求失败: ' + e);
+                    item.disabled = false;
+                    label.textContent = '退出';
+                });
+        }
+        </script>
+        <div class="container">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% if messages %}
+                <div class="flash-messages">
+                  {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}">{{ message }}</div>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            {% endwith %}
+            {% block content %}{% endblock %}
+        </div>
+    </body>
+</html>

@@ -1,0 +1,130 @@
+from datetime import datetime
+import logging
+import re, asyncio, aiohttp
+import time
+import ssl
+
+from DMR.utils import *
+
+from .bilibili import Bilibili
+from .douyin import Douyin
+from .douyu import Douyu
+
+__all__ = ["DanmakuClient"]
+
+# 使用DMC的API，只实现了几个类方法
+class site_class:
+    @staticmethod
+    def get(platform):
+        if platform == 'bilibili':
+            return Bilibili
+        elif platform == 'douyu':
+            return Douyu
+        return None
+
+# 使用DMC API，但是使用了实例方法而不是类方法
+class site_class_v3:
+    @staticmethod
+    def get(platform):
+        if platform == 'douyin':
+            return Douyin
+        return None
+
+
+class DanmakuClient:
+    def __init__(self, url, q: asyncio.Queue, **kwargs):
+        self.__url = ""
+        self.__site_api = None
+        self.__hs = None
+        self.__ws = None
+        self.__stop = False
+        self._dm_queue = q
+        self.__kwargs = kwargs
+        if "http://" == url[:7] or "https://" == url[:8]:
+            self.__url = url
+        else:
+            self.__url = "http://" + url
+        self.plat, self.rid = split_url(url)
+        if site_class.get(self.plat):
+            self.__hs = aiohttp.ClientSession()
+            self.__site_api = site_class.get(self.plat)
+        elif site_class_v3.get(self.plat):
+            self.__hs = aiohttp.ClientSession() # http session 会话管理器 ；requests.Session → 同步版 session
+            self.__site_api = site_class_v3.get(self.plat)(**self.__kwargs)
+        else:
+            raise ValueError(f'不支持的弹幕平台: {self.plat} ({url})')
+
+    async def init_ws(self):
+        ws_url, reg_datas = await self.__site_api.get_ws_info(self.__url, **self.__kwargs)
+        ctx = ssl.create_default_context()
+        ctx.set_ciphers('DEFAULT')
+        self.__ws = await self.__hs.ws_connect(
+            ws_url, 
+            ssl_context=ctx, 
+            headers=getattr(self.__site_api, 'headers', {}),
+            proxy=os.getenv('http_proxy') or os.getenv('https_proxy'),
+        ) # ws:websocket ;用 ClientSession 创建一个 WebSocket 连接 ;返回一个可发送/接收消息的对象
+        for reg_data in reg_datas:
+            if type(reg_data) == str:
+                await self.__ws.send_str(reg_data)
+            else:
+                await self.__ws.send_bytes(reg_data)
+
+    async def heartbeats(self):
+        while self.__stop != True:
+            # print('heartbeat')
+            await asyncio.sleep(20)
+            try:
+                if type(self.__site_api.heartbeat) == str:
+                    await self.__ws.send_str(self.__site_api.heartbeat)
+                else:
+                    await self.__ws.send_bytes(self.__site_api.heartbeat)
+            except Exception:
+                pass
+
+    async def fetch_danmaku(self):
+        # raw_count = 0  # 原始包计数
+
+        while self.__stop != True:
+            msg = await self.__ws.receive()
+            if msg.type in [aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR]:
+                raise RuntimeError('Websocket Closed')
+
+            # if msg.type == aiohttp.WSMsgType.BINARY:
+            #     print("receive到一条二进制数据")
+            
+            received_at = time.time()
+            result = self.__site_api.decode_msg(msg.data)
+
+            if isinstance(result, tuple):
+                # b站无ack，抖音有ack
+                ms, ack = result
+                if ack is not None:
+                    # 发送ack包 ： ack = acknowledgement，确认包 / 回执包。
+                    if type(ack) == str:
+                        await self.__ws.send_str(ack)
+                    else:
+                        await self.__ws.send_bytes(ack)
+            else:
+                ms = result
+
+            # print(ms)
+            for m in ms:
+                # 平台时间字段语义不一致，不再用于视频对齐。
+                m.received_at = received_at
+                m.timestamp = received_at  # 旧 ASS 路径的兼容别名
+                await self._dm_queue.put(m)
+
+    async def start(self):
+        await self.init_ws()
+        await asyncio.gather(
+            self.heartbeats(),
+            self.fetch_danmaku(),
+        )
+
+    # 这个stop函数只被外部调用(damaku.py)，只有fetch_danmaku，heartbeats运行出错了，
+    # 抛出异常，被外部扑获，才会调用stop结束
+    async def stop(self):
+        self.__stop = True
+        if self.__hs is not None:
+            await self.__hs.close()

@@ -1,0 +1,53 @@
+# DMR dependencies: recording / danmaku / rendering (CPU + NVIDIA GPU) / upload / cleanup / WebUI
+# Tested with Python 3.12 on Windows x64. Keep this file ASCII-only:
+# pip on Chinese Windows reads requirement files with the GBK locale codec.
+
+# -- Network / protocols --
+requests
+aiohttp
+brotli
+protobuf>=4.23.2
+gmssl
+rsa
+jsengine
+quickjs
+tree-sitter>=0.25
+tree-sitter-javascript>=0.23
+
+# -- Live stream download --
+stream-gears
+
+# -- Config / utilities / notifications --
+pyyaml
+easydict
+python-dotenv
+send2trash
+wcwidth
+colorama
+colorlog
+tqdm
+
+# -- WebUI --
+flask
+
+# -- Rendering (danmaku / color emoji / covers); versions pinned to the tested GPU set --
+pillow==11.3.0
+numpy==2.5.4
+av==15.1.0
+matplotlib
+fonttools
+# mediapipe pulls opencv-contrib-python (avoid installing opencv-python alongside it)
+mediapipe
+
+# -- NVIDIA GPU renderer (engine: gpu_render) --
+# Needs an NVIDIA GPU, a recent driver and FFmpeg/ffprobe on PATH; see README.md.
+cupy-cuda12x==14.2.0
+pynvvideocodec==2.2.4
+nvidia-cuda-nvrtc-cu12==12.9.86
+nvidia-cuda-runtime-cu12==12.9.79
+
+# -- Login & emoji sync (QR code / browser; afterwards run: playwright install chromium) --
+playwright
+
+# -- Windows only (recycle bin / explorer) --
+pywin32; sys_platform == "win32"

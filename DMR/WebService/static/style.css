@@ -1,0 +1,391 @@
+:root {
+    --bg-color: #000000;
+    --card-bg: #1e1e1e;
+    --text-color: #e0e0e0;
+    --accent-color: #ffae4b; /* Orange */
+    --secondary-color: #03dac6;
+    --border-color: #333;
+}
+
+/* 手机横屏时 iOS 会自动放大文字，关掉它，横竖屏字号一致 */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+    /* 补上中文字体，避免中文回退到奇怪的默认字体 */
+    font-family: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+                 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    margin: 0;
+    padding: 0;
+    line-height: 1.6;
+}
+
+a { color: var(--accent-color); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+header {
+    background-color: var(--card-bg);
+    padding: 1rem 0;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+    margin-bottom: 2rem;
+}
+
+nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 20px;
+}
+
+.nav-links a { margin-left: 20px; font-weight: bold; }
+
+/* 导航里的按钮使用与链接一致的外观。 */
+.nav-links button {
+    background: none; border: none; padding: 0; cursor: pointer;
+    font-size: inherit; font-weight: bold; margin-left: 20px;
+    color: var(--accent-color);
+}
+
+.card {
+    background-color: var(--card-bg);
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+}
+
+h1, h2, h3 { margin-top: 0; }
+
+/*
+ * 数据表统一保持单行；内容超过卡片宽度时，由外层容器横向滚动，
+ * 避免不同页面各自决定是否折行而造成行高和列宽不一致。
+ */
+.table-scroll { width: 100%; overflow-x: auto; }
+.table-scroll > table { min-width: 100%; }
+table { width: 100%; border-collapse: collapse; margin-top: 10px; white-space: nowrap; }
+th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
+th { color: var(--secondary-color); }
+
+input, textarea, select {
+    background-color: #2c2c2c;
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    padding: 8px;
+    border-radius: 4px;
+    width: 100%;
+    box-sizing: border-box;
+    font-family: monospace;
+}
+
+button {
+    background-color: var(--accent-color);
+    color: #000;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: bold;
+    transition: opacity 0.2s;
+}
+
+button:hover { opacity: 0.7; }
+
+.btn-secondary { background-color: var(--secondary-color); }
+
+.status-badge {
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-weight: bold;
+}
+.status-running { background-color: #4caf50; color: white; }
+.status-stopped { background-color: #000000; color: #888888; border: 1px solid #333333; }
+.status-replay  { background-color: #1976d2; color: white; }
+.status-stopping { background-color: #f0a500; color: white; }
+
+.flash-messages {
+    margin-bottom: 20px;
+}
+.flash-message {
+    padding: 10px;
+    border-radius: 4px;
+    margin-bottom: 10px;
+}
+.flash-success { background-color: rgba(76, 175, 80, 0.2); border: 1px solid #4caf50; }
+.flash-error { background-color: rgba(244, 67, 54, 0.2); border: 1px solid #f44336; }
+
+/* Time Picker (wheel style) */
+.tp-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.tp-modal {
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 20px;
+    width: 280px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+}
+
+.tp-modal h3 { text-align: center; margin-bottom: 15px; }
+
+.tp-wheels {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+}
+
+.tp-wheel {
+    height: 200px;
+    width: 70px;
+    overflow-y: scroll;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+}
+.tp-wheel::-webkit-scrollbar { display: none; }
+
+.tp-spacer { height: 80px; }
+
+.tp-item {
+    height: 40px;
+    line-height: 40px;
+    text-align: center;
+    scroll-snap-align: center;
+    font-family: monospace;
+    font-size: 1.3rem;
+    color: #777;
+    cursor: pointer;
+    user-select: none;
+}
+.tp-item.tp-active { color: var(--accent-color); font-weight: bold; }
+
+.tp-colon {
+    line-height: 200px;
+    font-size: 1.3rem;
+    font-family: monospace;
+    color: var(--text-color);
+}
+
+.tp-highlight {
+    position: absolute;
+    top: 80px;
+    left: 0;
+    right: 0;
+    height: 40px;
+    border-top: 1px solid var(--accent-color);
+    border-bottom: 1px solid var(--accent-color);
+    pointer-events: none;
+}
+
+.tp-buttons {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 15px;
+}
+.tp-buttons button { flex: 1; padding: 8px 0; }
+.tp-btn-clear { background-color: #555; color: #fff; }
+.tp-btn-close { background-color: transparent; color: var(--text-color); border: 1px solid var(--border-color); }
+
+/* Login Page Specific Styles */
+.login-body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+}
+
+.login-card {
+    background-color: var(--card-bg);
+    padding: 40px;
+    border-radius: 8px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    width: 100%;
+    max-width: 400px;
+}
+
+.login-card h2 {
+    text-align: center;
+    color: var(--accent-color);
+    margin-bottom: 30px;
+}
+
+.login-card input {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 20px;
+    background-color: #2c2c2c;
+    border: 1px solid var(--border-color);
+    color: white;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+.login-card button {
+    width: 100%;
+    padding: 12px;
+    background-color: var(--accent-color);
+    border: none;
+    color: black;
+    font-weight: bold;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.login-error {
+    color: #f44336;
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+/* ===== 通用小组件 ===== */
+.logo { font-size: 1.5rem; font-weight: bold; color: var(--accent-color); white-space: nowrap; }
+.logo-short { display: none; }
+
+/* 一排按钮：放不下时整颗按钮换行，不会把按钮里的字挤断 */
+.btn-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.btn-row button, .status-badge { white-space: nowrap; }
+.btn-sm { padding: 2px 8px; }
+
+/* 次级工具按钮模板：筛选、折叠等卡片头部按钮共用同一外观，.active 为选中态 */
+.btn-subtle {
+    background-color: #2c2c2c;
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: normal;
+    line-height: 1.3;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-subtle:hover {
+    background-color: #383838;
+    border-color: #555;
+    opacity: 1;
+}
+.btn-subtle.active {
+    background-color: rgba(255, 174, 75, 0.2);
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+}
+.btn-subtle:disabled,
+.btn-subtle:disabled:hover {
+    background-color: #2c2c2c;
+    border-color: var(--border-color);
+    opacity: 0.55;
+    cursor: default;
+}
+.btn-sep {
+    width: 1px;
+    height: 16px;
+    background-color: var(--border-color);
+}
+
+/* 卡片标题 + 右侧按钮组 */
+.card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.card-head h2 { margin-bottom: 0; }
+.card-head .btn-row { gap: 8px; }
+
+/* 标题里的附加信息(如日志行数)整体换行，不在中间断字 */
+h2 > span { display: inline-block; }
+
+.modal-foot { flex-wrap: wrap; gap: 8px; }
+
+/* ===================================================================
+ * 手机竖屏（窄屏）：表格每一行变成一张卡片，竖着往下排，不用左右划。
+ * 单元格左侧的小标签来自 data-label，由 base.html 里的 labelTables() 自动填。
+ * 只作用于卡片里的 .table-scroll 表格，弹窗里的小表格不受影响。
+ * =================================================================== */
+@media (max-width: 640px) {
+    .container { padding: 10px; }
+    .card { padding: 14px 12px; margin-bottom: 12px; border-radius: 10px; }
+    h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
+
+    .card .table-scroll { overflow-x: visible; }
+    .card .table-scroll table,
+    .card .table-scroll tbody,
+    .card .table-scroll tr,
+    .card .table-scroll td { display: block; width: auto; }
+    .card .table-scroll table { white-space: normal; margin-top: 4px; min-width: 0; }
+
+    /* 表头隐藏；能点击排序的表头保留成一排小按钮 */
+    .card .table-scroll thead { display: none; }
+    .card .table-scroll thead:has(th[onclick]) { display: block; margin-bottom: 8px; }
+    .card .table-scroll thead tr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .card .table-scroll thead tr::before { content: '排序'; color: #888; font-size: 0.85rem; margin-right: 2px; }
+    .card .table-scroll thead th { display: none; }
+    .card .table-scroll thead th[onclick] {
+        display: inline-block; padding: 3px 10px; border: 1px solid var(--border-color);
+        border-radius: 999px; font-size: 0.85rem; font-weight: normal; white-space: nowrap;
+    }
+
+    .card .table-scroll tbody tr {
+        background: #262626; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px;
+    }
+    .card .table-scroll td {
+        position: relative; padding: 4px 0 4px 5.2em; border: none; min-height: 1.6em;
+        overflow-wrap: anywhere; word-break: normal;
+    }
+    .card .table-scroll td::before {
+        content: attr(data-label);
+        position: absolute; left: 0; top: 4px; width: 4.8em;
+        color: #888; font-size: 0.85em; line-height: 1.9; white-space: nowrap;
+        overflow: hidden; text-overflow: ellipsis;
+    }
+    /* 第一列 = 卡片标题，不要标签 */
+    .card .table-scroll td.td-title {
+        padding: 2px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border-color);
+        font-weight: bold; font-size: 1.05em;
+    }
+    /* 操作按钮单独一行，按钮加大方便手指点 */
+    .card .table-scroll td.td-actions { padding: 8px 0 2px; }
+    .card .table-scroll td.td-title::before,
+    .card .table-scroll td.td-actions::before,
+    .card .table-scroll td[colspan]::before { content: none; }
+    .card .table-scroll td[colspan] { padding-left: 0; }
+    .card .table-scroll td button { padding: 6px 14px; }
+    .card .table-scroll td .btn-row { gap: 8px; }
+    .card .table-scroll td code { white-space: normal !important; overflow-wrap: anywhere; }
+
+    /* 录制页的时间列在桌面上是固定宽度，卡片里放开 */
+    .card #recording-tasks td.rec-time { width: auto; min-width: 0; max-width: none; }
+
+    .card #console-box { padding: 8px; font-size: 0.78rem; height: 72vh; }
+    .card #console-box .log-no { min-width: 5ch; }
+
+    .login-card { padding: 28px 20px; margin: 0 16px; }
+}
+
+/* ===================================================================
+ * 手机横屏（矮屏）：保留表格，但收紧顶栏和间距，把高度留给内容。
+ * =================================================================== */
+@media (orientation: landscape) and (max-height: 520px) {
+    header { padding: 0.4rem 0; margin-bottom: 0.75rem; }
+    .container { padding: 8px 16px; }
+    .card { padding: 12px 14px; margin-bottom: 12px; }
+    h2 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+    th, td { padding: 6px 8px; }
+    table { font-size: 0.92rem; }
+    .card #console-box { height: calc(100vh - 120px); }
+    .tp-wheel { height: 160px; }
+    .tp-spacer { height: 60px; }
+    .tp-highlight { top: 60px; }
+    .tp-colon { line-height: 160px; }
+    #edit-body { min-height: 40vh !important; }
+    .login-body { height: auto; min-height: 100vh; }
+}

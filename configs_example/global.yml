@@ -1,0 +1,97 @@
+# 全局配置模板（首次运行会自动复制到 configs/global.yml）。
+# 完整参数与默认值见 DMR/Config/default.yml；此处省略的字段自动继承 default.yml。
+
+dmr_engine_args:
+  enabled_plugins: [downloader, render, uploader, cleaner, webservice, merger]
+  config_path: ./configs
+  # 同时运行的渲染/转码任务数（建议不超过 2）
+  nrenders: 1
+  # 同时运行的上传任务数
+  nuploaders: 1
+  # 启动时恢复上次未完成的延迟清理任务
+  resume_pending: true
+
+common_event_args:
+  auto_render: true
+  auto_transcode: false
+  # 首次使用建议先在 WebUI 登录账号后再到具体任务中开启 auto_upload
+  auto_upload: false
+  auto_clean: true
+  auto_merge: true
+
+download_args:
+  live:
+    segment: 7200
+    stream_args:
+      stop_wait_time: 180
+    danmaku_args:
+      enable: true
+      statistics:
+        enable: true
+        types: [gift, superchat, member]
+        rank_top_n: 10
+
+render_args:
+  overlay:
+    # GPU 彩色弹幕渲染（无 N 卡可改为 emoji_dmrender + libx264）
+    engine: gpu_render
+    hwaccel: auto
+    vencoder: hevc_nvenc
+    vencoder_args: [-b:v, 6M]
+    aencoder: aac
+    aencoder_args: [-b:a, 128K]
+    rescale_to_1080p: true
+    rescale_orientation: auto
+    # 彩色 Emoji 字体路径（留空使用系统自动检测，如放在 fonts/ 下也可填 fonts/NotoColorEmoji.ttf）
+    emoji_font: ~
+
+upload_args:
+  bilibili:
+    engine: biliwebapi
+    account: ~
+    retry: 3
+    limit: 3
+    copyright: 1
+    no_reprint: 1
+    cover:
+      mode: ~
+      # 主字体 / 年份字体留空使用默认，也可填字体路径、系统字体名或字体文件名
+      font: ~
+      year_font: ~
+      time_template: '{stime.month}月{stime.day}日'
+    desc: |
+      主播：{STREAMER.NAME}
+      地址：{STREAMER.URL}
+      录制：https://github.com/zhixin626/EmojiDanmakuRender
+      ==={p_n}===
+      标题：{TITLE}
+      开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      时长：{TOTALTIME}
+      礼物：{revenue_summary}
+      排名：{top_ranking}
+    append_desc: |
+      ==={p_n}===
+      标题：{TITLE}
+      开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      时长：{TOTALTIME}
+      礼物：{revenue_summary}
+      排名：{top_ranking}
+
+clean_args:
+  send2trash:
+    delay: 64800
+  delete:
+    delay: 64800
+
+bark_args:
+  is_bark: false
+  sound: birdsong
+
+webui:
+  web_api: true
+  # 默认仅允许本机访问；如需局域网访问请改 0.0.0.0，并建议把 force_login 设为 true 且修改账号密码
+  host: 127.0.0.1
+  port: 5000
+  force_login: false
