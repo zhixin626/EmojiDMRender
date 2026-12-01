@@ -1,4 +1,4 @@
-/.**
+/.*
 !.gitignore
 !.gitattributes
 /直播回放**
@@ -6,15 +6,8 @@
 /venv/
 /test**
 输出/
-douyu_unknown_samples/
-douyin_unknown_samples/
-bili_blindbox_samples/
-unknown_danmaku_samples/
-asr_test/
 
 *.7z
-replay-**.yml
-DMR-**.yml
 **.exe
 **.pyc
 **.mp4
@@ -31,21 +24,10 @@ DMR-**.yml
 /python文件/
 /Tasks文件/
 *.bat
-
 *.dll
 
-
-# 字幕编辑器已独立到 D:\Editor字幕编辑器，不随本项目发布
-/editor/
-perf/tmp/
-perf/venv/
-perf/samples/
-perf/outputs/
-/演示视频/
-# Local performance fixtures copied from the user machine; never commit large binary packs/configs.
 /emoji_pack/
 /models/
-/perf/configs_snapshot/
 /**/__pycache__/
 
 # Assets committed for documentation (such as README comparison images).
