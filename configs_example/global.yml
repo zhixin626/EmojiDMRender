@@ -1,64 +1,115 @@
 # 全局配置模板（首次运行会自动复制到 configs/global.yml）。
-# 完整参数与默认值见 DMR/Config/default.yml；此处省略的字段自动继承 default.yml。
+# 完整可配参数与默认值见 DMR/Config/default.yml；此处省略的字段自动继承 default.yml。
 
+# 引擎与全局并发控制
 dmr_engine_args:
+  # 启用的核心插件：downloader（下载）、render（渲染）、uploader（上传）、cleaner（清理）、webservice（WebUI）、merger（合并）
   enabled_plugins: [downloader, render, uploader, cleaner, webservice, merger]
+  # 任务配置文件所在目录（每个 *.yml 即一个主播任务，global.yml 除外）
   config_path: ./configs
-  # 同时运行的渲染/转码任务数（建议不超过 2）
+  # 同时执行的渲染/转码任务数（建议 1~2；多路并发时显存与 CPU 占用会叠加）
   nrenders: 1
-  # 同时运行的上传任务数
+  # 同时执行的上传任务数（默认 1，避免多任务抢占上传带宽）
   nuploaders: 1
-  # 启动时恢复上次未完成的延迟清理任务
+  # 启动时自动恢复上次退出前未到期的延迟清理任务
   resume_pending: true
 
+# 所有任务的默认流程开关（可在单个 <主播名>.yml 中覆盖）
 common_event_args:
+  # 录播分段完成后自动叠加弹幕生成弹幕版视频
   auto_render: true
+  # 是否额外生成无弹幕纯净转码视频（通常按需在单任务中开启）
   auto_transcode: false
-  # 首次使用建议先在 WebUI 登录账号后再到具体任务中开启 auto_upload
+  # 首次使用建议先到 WebUI 登录账号并在单任务测试后再开启自动上传
   auto_upload: false
+  # 流程结束后按 clean_args 自动清理源视频/中间分段
   auto_clean: true
+  # 下播后按 merge_args 自动将同一场直播的多个分段无损合并
   auto_merge: true
 
+# 录制与弹幕默认参数
 download_args:
   live:
+    # 自动切段时长（秒），7200 = 每 2 小时一段
     segment: 7200
     stream_args:
+      # 录制引擎：auto（推荐自动选）/ ffmpeg / streamgears（streamgears 不支持 B站 HLS 流）
+      engine: auto
+      # 延迟下播计时（秒）：主播短暂掉线或切流 3 分钟内重连仍合并为同一场直播
       stop_wait_time: 180
+      # 平台专属选流/看流参数（留空均使用默认策略；也可在单任务中按平台单独设置）：
+      # stream_option:
+      #   stream_cdn: ~          # B站填 CDN 前缀/正则；斗鱼填线路如 tct-h5；抖音留空
+      #   stream_type: ~         # B站填 flv/hls/avc/hevc 等；抖音填 flv 或 hls；斗鱼留空
+      #   bili_watch_cookies: ~  # 【仅B站】留空自动用已登录 B站账号，填 'None' 则不登录录最低画质
+      #   douyu_cookies: ~       # 【仅斗鱼】填 .login_info/斗鱼_<名>.json（不登录最高画质受限且 5 分钟断流）
     danmaku_args:
+      # 是否同时录制 .jsonl 弹幕事件文件
       enable: true
+      # 弹幕 Cookie（留空按游客连接；B站不登录会脱敏用户名，抖音填 .login_info/抖音_<名>.json，斗鱼无需填写）
+      stream_option:
+        dm_cookie_path: ~
+      # 下播时自动统计礼物/SC/上舰收益，供投稿简介 {revenue_summary} 与 {top_ranking} 使用
       statistics:
         enable: true
         types: [gift, superchat, member]
         rank_top_n: 10
 
+# 弹幕叠加渲染默认参数
 render_args:
   overlay:
-    # GPU 彩色弹幕渲染（无 N 卡可改为 emoji_dmrender + libx264）
+    # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）；无 N 卡改用 emoji_dmrender
     engine: gpu_render
+    # 硬件解码：auto（推荐）；无硬解改成 false
     hwaccel: auto
+    # 视频编码器：hevc_nvenc / h264_nvenc（N卡），无 N 卡可改 libx264 / libx265
     vencoder: hevc_nvenc
+    # 目标码率等编码参数（示例：6 Mbps）
     vencoder_args: [-b:v, 6M]
+    # 音频按时间线重编码对齐（防止网络卡顿造成音画不同步）
     aencoder: aac
     aencoder_args: [-b:a, 128K]
+    # 统一等比缩放补黑边到 1080p 画布（1920x1080 或 1080x1920），强烈建议开启
     rescale_to_1080p: true
+    # 画布方向：auto 按源视频自动判定横/竖屏；也可强制 landscape 或 portrait
     rescale_orientation: auto
-    # 彩色 Emoji 字体路径（留空使用系统自动检测，如放在 fonts/ 下也可填 fonts/NotoColorEmoji.ttf）
+    # 自定义彩色 Emoji 字体路径（留空自动查找；也可放字体到 fonts/ 后填写，如 fonts/NotoColorEmoji.ttf）
     emoji_font: ~
 
+    # 滚动弹幕基础样式（其余样式与左右礼物/SC 面板直接继承 default.yml）
+    r2l:
+      # 滚动速度（像素/秒，240 约等于 8 秒滚过 1920px 横屏）
+      speed: 240
+      # 占屏幕上方高度比例（0.3 = 上方 30% 区域）
+      vertical_ratio: 0.3
+      danmaku:
+        font: Microsoft YaHei
+        fontsize: 60
+        opacity: 0.78
+
+# 上传器默认参数
 upload_args:
   bilibili:
+    # B站网页接口上传引擎（支持追加分 P 与合集）
     engine: biliwebapi
+    # 默认 B站账号名（在 WebUI 登录后填写，如 b站_主账号）
     account: ~
+    # 上传失败重试次数与并发线程数
     retry: 3
     limit: 3
+    # 1 = 自制，2 = 转载；no_reprint: 1 = 禁止转载
     copyright: 1
     no_reprint: 1
+    # 封面默认配置
     cover:
+      # 默认模式（留空可在单任务中单独选择 render_template / extract_frame 等）
       mode: ~
-      # 主字体 / 年份字体留空使用默认，也可填字体路径、系统字体名或字体文件名
+      # 主字体与年份字体留空使用默认，也可填字体路径、系统字体名或文件名
       font: ~
       year_font: ~
+      # 第二行日期显示格式
       time_template: '{stime.month}月{stime.day}日'
+    # 稿件简介模板
     desc: |
       主播：{STREAMER.NAME}
       地址：{STREAMER.URL}
@@ -70,6 +121,7 @@ upload_args:
       时长：{TOTALTIME}
       礼物：{revenue_summary}
       排名：{top_ranking}
+    # 向已有稿件追加分 P 时额外追加到简介末尾的段落
     append_desc: |
       ==={p_n}===
       标题：{TITLE}
@@ -79,19 +131,24 @@ upload_args:
       礼物：{revenue_summary}
       排名：{top_ranking}
 
+# 清理方式默认参数（64800 秒 = 18 小时后执行）
 clean_args:
   send2trash:
     delay: 64800
   delete:
     delay: 64800
 
+# Bark 开播手机推送（可选，需在 .login_info/.env 写入 BARK_KEY=你的Key）
 bark_args:
   is_bark: false
   sound: birdsong
 
+# WebUI 管理后台全局配置
 webui:
+  # 是否启用 WebUI 与 HTTP API
   web_api: true
-  # 默认仅允许本机访问；如需局域网访问请改 0.0.0.0，并建议把 force_login 设为 true 且修改账号密码
+  # 默认仅本机访问；如需局域网访问请改 0.0.0.0，并强烈建议把 force_login 设为 true 且修改默认密码
   host: 127.0.0.1
+  # WebUI 端口（同机运行多套配置目录时端口必须不同）
   port: 5000
   force_login: false

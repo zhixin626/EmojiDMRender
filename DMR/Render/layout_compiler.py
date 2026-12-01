@@ -1231,10 +1231,11 @@ class LayoutCompiler:
         template = dan_render.get("template")
         text = self._format_template(template, record, content)
         pill = None
-        if uid in vip_map:
+        vip_key = uid if uid in vip_map else (uname if uname in vip_map else None)
+        if vip_key is not None:
             text = f"{uname}:{content}"
             pill = {
-                "color": _hex_color(vip_map[uid] or record.get("color") or "#FFC0CB"),
+                "color": _hex_color(vip_map[vip_key] or record.get("color") or "#FFC0CB"),
                 "padding": int(dan_render.get("vip_padding", 6) or 0),
                 "border": int(dan_render.get("vip_border", 3) or 1),
             }

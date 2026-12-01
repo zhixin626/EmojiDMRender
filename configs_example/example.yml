@@ -1,77 +1,126 @@
 # 单主播任务配置模板（首次运行会自动复制到 configs/example.yml）。
-# 新建任务时复制本文件并改名为 <主播名>.yml，把下方 enable 改为 true 并修改直播间地址。
+# 新建任务时复制本文件并改名为 <主播名>.yml，把下方 enable 改为 true 并填写直播间链接与账号即可。
 
+# 是否启用本录制任务（false 跳过不加载）
 enable: false
 
+# 本任务的流程开关（省略的项会自动继承 global.yml / default.yml）
 common_event_args:
+  # 录制分段结束后自动渲染弹幕版视频
   auto_render: true
+  # 是否同时生成无弹幕纯净转码视频
   auto_transcode: false
+  # 确认登录好上传账号后可改为 true 自动投稿
   auto_upload: false
+  # 按下方 clean_args 自动清理源分段与已上传成品
   auto_clean: true
+  # 同场直播下播后按 merge_args 自动无损合片
   auto_merge: true
 
+# iOS Bark 开播弹窗推送（开启前需先在 .login_info/.env 写入 BARK_KEY=你的Key）
 bark_args:
-  # 开启需先在 .login_info/.env 配置 BARK_KEY=你的Key
   is_bark: false
+  # 可选内置铃声：birdsong / glass / healthnotification / silence
   sound: birdsong
 
+# 下播分段合并设置
 merge_args:
+  # 要合并的视频角色，可选 raw_video / transcoded_video / dm_video
   merge_type: [dm_video]
+  # 是否放大合并后的音频音量，以及增益分贝数（如 10、15）
   is_amplify: false
   extra_gain_db: 0
 
+# 弹幕渲染局部覆盖（省略全部继承 global.yml）
 render_args:
   overlay:
     r2l:
       danmaku:
-        # 可选：为指定用户 UID 开启 VIP 胶囊边框，例如：
+        # VIP 胶囊高亮名单：支持直接填用户昵称（适合抖音/斗鱼），也支持填精确 UID（改名不失效）；
+        # 值可填 ~（沿用弹幕原色或粉框）或 '#RRGGBB' 自定义边框色。
+        # 如需查抖音/斗鱼精确 UID，可在录制生成的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
+        # 示例：
         # vip_users:
-        #   '123456': ~
+        #   '31831236': ~          # 按 UID 匹配
+        #   '房管小明': '#FF6699'  # 按昵称匹配并指定边框色
         vip_users: ~
+        # 按关键词正则屏蔽弹幕（示例：['^打卡$', '代练']）
+        filter_keywords: ~
 
+# 录制源与平台参数
 download_args:
+  # 录制类型（当前固定为 live）
   dltype: live
+  # 直播间地址，三平台写法示例（三选一）：
+  #   B站：https://live.bilibili.com/123456
+  #   抖音：https://live.douyin.com/123456789012
+  #   斗鱼：https://www.douyu.com/123456
   url: https://live.bilibili.com/123456
+  # 录制文件保存目录
   output_dir: Tasks文件/示例主播
   stream_args:
+    # 平台专属选流/Cookie 选项（按主播实际所在平台按需取消注释）：
+    # stream_option:
+    #   stream_cdn: c1--cn-gotcha208          # 【B站/斗鱼】指定 CDN，抖音留空
+    #   stream_type: flv                      # 【B站/抖音】流格式偏好，斗鱼留空
+    #   bili_watch_cookies: ~                 # 【仅B站】观看 Cookie；写 'None' 则不登录录最低画质
+    #   douyu_cookies: .login_info/斗鱼_小号.json  # 【仅斗鱼】强烈建议登录，防 5 分钟断流与限画质
     advanced_args:
+      # 无法解析流分辨率时的兜底尺寸，不会强制缩放原视频
       default_resolution: [1920, 1080]
-      # 可选：在固定开播时段提高检测频率
+      # 可选：在主播常见开播时段前后提高开播检测频率（例如每 15 秒检测一次）
       # check_policy:
       #   enabled: true
       #   ranges:
-      #     - {start: '20:00', end: '20:15', interval: 15}
+      #     - {start: '19:55', end: '20:15', interval: 15}
   danmaku_args:
     stream_option:
-      # 抖音 / B站弹幕认证 Cookie（在 WebUI 登录账号后填 .login_info/<账号文件>.json）
+      # 弹幕 Cookie（按平台按需取消注释）：
+      #   B站：填 .login_info/b站_账号.json（避免用户名被 *** 脱敏）
+      #   抖音：填 .login_info/抖音_账号.json
+      #   斗鱼：公开弹幕无需配置，保持 ~
       dm_cookie_path: ~
 
+# 自动投稿设置（需先在上方开启 common_event_args.auto_upload: true）
 upload_args:
+  # 为哪种角色的视频投稿，可选：dm_video（弹幕版）/ raw_video（原画）/ transcoded_video（纯净转码版）
   dm_video:
+    # 投稿目标平台：bilibili 或 acfun
     target: bilibili
+    # 账号名（对应 WebUI 中新增账号后的文件名 .login_info/<account>.json）
     account: b站_主账号
+    # B站分区号（如 65 网络游戏、171 电子竞技、172 手游、17 单机游戏）
     tid: 65
+    # 封面设置（可选模式：render_template / extract_frame / render_text / render_on_frame / render_text_on_frame）
     cover:
       mode: render_template
       name: '{STREAMER.NAME}'
       name_color: '#83C167'
+    # 稿件标题、动态与标签（标签用英文逗号分隔）
     title: '[{STREAMER.NAME}] {STIME.MONTH}月{STIME.DAY}日直播回放(弹幕版)'
-    dynamic: '{STREAMER.NAME} {STIME.YEAR}年{STIME.MONTH}月{STIME.DAY}日直播回放！'
+    dynamic: '{STREAMER.NAME} {STIME.YEAR}年{STIME.MONTH}月{STIME.DAY}日直播回放来啦！'
     tag: 直播回放
-    # 可选：自动加入 B站合集
+    # 可选：自动加入指定的 B站合集
     # add_to_list: true
     # season_id: 123456
+    # 自动向同日/同月已有稿件追加分 P（可选 daily / monthly / ~）
     auto_append_period: daily
+    # B站水印（0 关闭，1 开启）与空间隐藏（0 公开，1 仅主页隐藏）
     watermark: 0
     space_hidden: 0
 
+# 自动清理设置（按文件角色配置 method：send2trash 回收站 / delete 永久删除 / move 移动目录）
 clean_args:
+  # 原始录播分段（默认按 global.yml 延迟 18 小时移入回收站）
   raw_video:
     method: send2trash
+  # .jsonl 弹幕文件（注意：务必等渲染与下播统计不再使用后才会被清理）
   danmaku_file:
     method: send2trash
+  # 下播无损合并成功后留下的零散源分段（delay: 0 表示合并完立即移入回收站）
   merge_source:
     method: send2trash
     delay: 0
+  # 最终上传完成后的弹幕版成品视频
   dm_video:
     method: send2trash

@@ -1,337 +1,350 @@
 # 程序内置的完整配置基线，不建议用户直接修改。
-# 配置按 default.yml -> global.yml -> 任务 *.yml 的顺序递归覆盖：
+# 配置按 default.yml -> global.yml -> configs/<主播名>.yml 的顺序递归覆盖：
 # - default.yml：列出程序支持的完整结构、默认值和说明；
 # - global.yml：只写这台机器或所有任务共用的覆盖项；
 # - 任务配置：只写主播、平台和流程特有的覆盖项。
 # 字段省略表示继承；显式写 ~ 表示把该字段覆盖为 null；列表会整体替换。
 
-# 第三方工具路径。留空时自动查找或安装；仅在自动检测不正确时覆盖
+# 第三方工具路径。留空（~）时自动查找或安装；仅在自动检测不正确时手动指定路径
 executable_tools_path:
+  # ffmpeg 可执行文件路径，例如 C:/ffmpeg/bin/ffmpeg.exe
   ffmpeg: ~
+  # ffprobe 可执行文件路径，例如 C:/ffmpeg/bin/ffprobe.exe
   ffprobe: ~
+  # biliup 可执行文件路径（用于 B站扫码登录与刷新凭证），例如 tools/biliup.exe
   biliup: ~
 
 # 主程序日志。WebUI 使用独立的内存日志流，不受这里的磁盘路径影响
 logging_args:
-  # 实例名称会写入日志文件名；留空时从配置目录推导（如 configs、configs_test）
+  # 实例名称，会写入日志文件名（例如 configs、configs_test）；留空自动从配置目录推导
   instance_name: ~
-  # 相对路径以项目根目录为基准
+  # 日志输出文件夹，相对路径以项目根目录为基准
   directory: ./logs
-  # 控制台只显示 INFO 以上，日志文件记录 DEBUG 以上
+  # 控制台显示级别：DEBUG / INFO / WARNING / ERROR
   console_level: INFO
+  # 磁盘日志文件记录级别（建议保持 DEBUG 便于排查问题）
   file_level: DEBUG
-  # 删除最后写入时间超过该天数的 DMR-*.log*；0 表示不按时间删除
+  # 自动删除最后写入时间超过该天数的 DMR-*.log*；0 表示不按时间清理
   retention_days: 30
-  # 容量清理时至少保护最近这些天的日志
+  # 容量清理时至少保留最近这些天的日志，避免误删近期排障记录
   protected_days: 7
-  # 日志目录中 DMR 主日志的总容量上限；0 表示不限制
+  # 日志目录中 DMR 主日志总容量上限（MB）；0 表示不限制
   max_total_size_mb: 200
-  # 单个进程日志达到该大小后轮转，最多保留3个备份；0 表示不轮转
+  # 单个进程日志文件达到该大小（MB）后轮转，最多保留 3 个备份；0 表示不轮转
   max_file_size_mb: 20
-  # 启动时立即清理，此后按该间隔重复清理；0 表示只在启动时清理
+  # 日志清理检查间隔（小时）；0 表示只在启动时清理一次
   cleanup_interval_hours: 24
 
-# DMR引擎参数
+# DMR 引擎与全局并发池参数（仅在 default.yml / global.yml 中生效）
 dmr_engine_args:
-  # 选择组件
-  # 可选：downloader（下载）, render（渲染）, uploader（上传）, cleaner（清理）, merger（合并）, webservice（WebUI）
+  # 启用的核心组件列表：downloader（下载）, render（渲染）, uploader（上传）, cleaner（清理）, merger（合并）, webservice（WebUI）
   enabled_plugins: ['downloader', 'render', 'uploader', 'cleaner', 'merger', 'webservice']
-  # 任务配置文件所在目录（目录下每个 *.yml 即一个任务，global.yml 除外；是否启用看文件内 enable 字段）
+  # 任务配置文件所在目录（目录下除 global.yml 外的每个 *.yml 即一个任务；是否启用由文件内 enable 决定）
   config_path: ./configs
-  # 同时执行的渲染/转码任务数。emoji_dmrender 单个任务内部固定整段单路渲染；
-  # 多个任务同时执行时，显存和CPU占用仍会叠加。gpu_render 实测：2 路并发吞吐约为单路的 1.8 倍，CPU 平均约 1.5 核；3 路时 NVDEC 饱和，收益很小。建议不超过 2。
+  # 同时执行的渲染/转码任务数。emoji_dmrender 单个任务固定单路；
+  # 多路并发时显存与 CPU 会叠加。gpu_render 实测 2 路约为单路 1.8 倍吞吐，3 路时 NVDEC 饱和，建议不超过 2
   nrenders: 1
-  # 指定同时执行的上传任务数，默认1
+  # 同时执行的上传任务数（默认 1，避免多任务抢占上行带宽）
   nuploaders: 1
-  # 程序启动时恢复上次异常退出后仍未完成的延迟清理任务
+  # 程序启动时自动恢复上次退出/重启前未完成的延迟清理任务
   resume_pending: true
 
-# 各任务的流程开关。可在 global.yml 设置公共流程，再由单个任务覆盖
+# 各任务的自动化流程开关（可在 global.yml 设公共默认，再由单任务按需覆盖）
 common_event_args:
-  # 生成带弹幕视频；使用 render_args.overlay
+  # 是否自动渲染弹幕版视频（使用 render_args.overlay）
   auto_render: false
-  # 生成纯净转码视频；使用 render_args.transcode
+  # 是否自动生成无弹幕纯净转码视频（使用 render_args.transcode）
   auto_transcode: false
-  # 把任务指定的视频类型交给上传器
+  # 是否自动上传（具体上传哪些视频角色由任务内 upload_args 决定）
   auto_upload: false
-  # 上传/流程结束后执行任务指定的清理规则
+  # 是否自动清理中间或已完成文件（具体规则由任务内 clean_args 决定）
   auto_clean: false
-  # 同一场直播结束后按 merge_args 合并录制分段
+  # 同一场直播结束后是否按 merge_args 自动无损合并分段
   auto_merge: false
-  # 已完成或挂起的流程状态在内存中保留多久（小时），防止长期运行无限增长
+  # 已完成或挂起的流程状态在内存中保留多久（小时），防止长期运行内存无限增长
   state_timeout_hours: 72
 
 # 默认下载参数
 download_args:
-  # 直播录制
+  # 直播录制参数（三平台通用结构，平台专属差异见下方标注）
   live:
-    # 直播间链接
-    # 请填写标准格式链接，例如：https://live.bilibili.com/123456
+    # 直播间链接（必填），三平台标准格式示例：
+    #   B站：https://live.bilibili.com/123456
+    #   抖音：https://live.douyin.com/123456789012
+    #   斗鱼：https://www.douyu.com/123456
     url: ~
-    # 录制输出文件夹，设置为空则使用主播名称作为文件夹
+    # 录制输出目录；留空时使用主播名称作为文件夹，示例：Tasks文件/示例主播
     output_dir: ./直播回放
-    # 录制文件名称模板
-    # 可使用关键字替换，默认效果：飞天狙想要努力变胖-2023年3月1日20点30分，注意这里不能含有冒号，斜杠等非法字符！！
+    # 录制分段文件名模板（不可包含冒号 :、斜杠 / \ 等 Windows 非法字符），可用 {STREAMER.NAME} / {CTIME.*} / {TITLE}
     output_name: '{STREAMER.NAME}-{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日{CTIME.HOUR:02d}点{CTIME.MINUTE:02d}分'
-    # 录播分段时间（秒），默认一个小时
+    # 录播自动分段时长（秒），例如 3600 = 1 小时，7200 = 2 小时
     segment: 3600
 
     # ============ 视频流录制参数 ============
     stream_args:
-      # 是否录制直播流
+      # 是否录制视频流（false 时仅录弹幕）
       enable: True
-      # 录制程序引擎，可选 ffmpeg, streamgears 或 auto
-      # 在使用streamgears作为录制引擎时不支持录制B站hls流
-      # 建议PC推流的直播使用ffmpeg录制，手机推流的直播使用streamgears录制
-      # 默认为auto，由程序自动选择
+      # 录制引擎：auto（推荐自动选择）/ ffmpeg / streamgears
+      # 注意：streamgears 不支持 B站 HLS/fMP4 流；PC 推流建议 ffmpeg，抖音手机竖屏/波动流建议 streamgears 或 auto
       engine: auto
-      # 录制视频容器格式，留空则由程序按实际引擎自动决定（streamgears→flv，ffmpeg录hls/fmp4→mp4）
+      # 输出容器格式（flv / mp4 / ts）；留空由程序按引擎自动决定（streamgears→flv，ffmpeg 录 HLS/fMP4→mp4）
       output_format:
-      # 延迟下播计时（秒）
-      # 使用这个功能可以把主播短暂下播又开播认定为同一场直播
+      # 延迟下播计时（秒）：主播短暂掉线或切流后若在此时间内重连，视为同一场直播继续合并
       stop_wait_time: 7200
-      # 直播流选项（使用streamlink录制时不生效）
+      # 直播流平台选项（各平台支持情况不同）
       stream_option:
-        # 直播流CDN
-        # 对于B站，可选特定的CDN域名前缀，例如：c1--cn-gotcha208
-        # 或者正则匹配特定CDN，例如：.*cn-gotcha.*
-        # 默认为空，使用B站接口返回的第一条地址（主线）
+        # 直播流 CDN 选择：
+        #   B站：填 CDN 域名前缀或正则，如 c1--cn-gotcha208 或 .*cn-gotcha.*；留空用 B站主线
+        #   斗鱼：填斗鱼 CDN 标识，如 tct-h5 / ali-h5 / hs-h5；留空自动选择
+        #   抖音：不支持，保持 ~
         stream_cdn: ~
-        # 直播流类型（暂时只对B站生效）：
-        #   留空：FLV-AVC > fMP4-AVC > HLS-TS-AVC > HEVC > AV1
-        #   flv/fmp4/hls 或 avc/hevc/av1：提高该格式/编码的优先级，缺失时按留空的顺序回退
-        #     例如 avc：有 FLV-AVC 就录它（即使画质比 HEVC 原画低），没有就回退到 fMP4-HEVC
-        #   flv_only/fmp4_only/hls_only 或 avc_only/hevc_only/av1_only：严格限制
-        #   type-codec（如 flv-avc、fmp4-hevc）：优先该精确组合
-        # 注意HLS/fMP4流无法使用streamgears录制
+        # 直播流封装与编码偏好：
+        #   B站：留空按 FLV-AVC > fMP4-AVC > HLS-TS-AVC > HEVC > AV1 自动选择；
+        #        可填 flv / fmp4 / hls / avc / hevc / av1 提高优先级，或 *_only（如 avc_only）严格限制，
+        #        或填精确组合（如 flv-avc、fmp4-hevc）；注意 streamgears 不支持 HLS/fMP4
+        #   抖音：支持 flv（默认）或 hls（fmp4/m3u8 等同于 hls）
+        #   斗鱼：不支持，保持 ~
         stream_type: ~
-        # B站观看cookies，用于获取直播流，如果不填写则使用登录B站上传视频的cookies
-        # 如果希望不登录录制最低画质，请设置为'None'
+        # 【仅 B站生效】B站观看 Cookie 文件路径；留空自动尝试 .login_info/.bili_watch_cookies.json 或 .login_info/bilibili.json；
+        # 填 'None'（字符串）则强制以游客身份录制最低画质
         bili_watch_cookies: ~
-        # 斗鱼登录 cookie：不登录拿不到最高画质，取流链接 5 分钟就会被断开
-        # 推荐：网页端 Cookie 卡片“新增账号”选斗鱼登录，这里填 .login_info/斗鱼_<名字>.json，之后可一键更新
-        # 也可以填浏览器复制的整段 cookie 字符串或保存它的文本文件；留空则不登录。建议用小号
+        # 【仅斗鱼生效】斗鱼登录 Cookie（不登录最高画质受限且流地址约 5 分钟断开）：
+        # 推荐在 WebUI Cookie 卡片新增斗鱼账号后填 .login_info/斗鱼_<名字>.json（支持自动续期），
+        # 也支持填 Cookie 字符串或文本文件路径；留空则不登录
         douyu_cookies: ~
-      # 高级视频录制参数（请确保你明白这些参数的含义后再修改）
+      # 高级视频录制参数（请确认理解含义后再调整）
       advanced_args:
-        # 无法从直播流获得分辨率时的兜底值，不会强制缩放实际视频
+        # 无法从流信息读取分辨率时的兜底值，不会强制缩放实际录制画面
         default_resolution: [1920, 1080]
-        # 未开播时的常规检测间隔（秒）
+        # 主播未开播时的轮询检测间隔（秒）
         start_check_interval: 60
-        # 疑似下播、等待 stop_wait_time 期间的检测间隔（秒）
+        # 主播疑似下播、处于 stop_wait_time 等待期内的轮询检测间隔（秒）
         stop_check_interval: 60
-        # 根据现实时间动态覆盖检测间隔。ranges 按顺序匹配，
-        # 可用于临近常用开播时间时提高检测频率
+        # 按现实时间段动态调整开播检测频率（ranges 按顺序匹配），适合临近开播时间提高灵敏度
         check_policy:
           enabled: false
           ranges: []
           # 示例：
           # ranges:
           #   - {start: '19:50', end: '20:10', interval: 10}
-        # 仅在指定时间窗口内录制；空列表表示全天允许
+        # 仅允许在指定时间窗口内录制；空列表 [] 表示全天录制
         record_windows:
           ranges: []
           # 示例：[{start: '10:00', end: '17:00'}]
-        # 到达此时刻后把本场直播视为下播；留空表示关闭
+        # 每日强制结束本场直播的时刻（例如 '05:00'）；~ 表示关闭
         force_offline_time: ~
-        # 程序启动时发现主播已在播，是否把它视作一场直播的开头并开始录制；
-        # 为 true 时仍须处于 record_windows 时段内才录，否则视为回放
+        # 启动程序时若发现主播已在播：true 视作开播并录制（仍受 record_windows 限制）；false 则跳过等下次开播
         trust_onair_at_startup: true
-        # 视频流异常后的重试等待：[初始秒数, 每次递增秒数, 最大秒数]
-        # 也可填写单个数字，表示固定等待
+        # 视频流异常断开后的重试等待 [初始秒数, 递增步长, 最大秒数]；也可写单个数字表示固定等待
         restart_interval: [0, 10, 60]
-        # 文件名替换后的最大长度
+        # 文件名模板渲染后的最大允许长度
         max_fn_length: 80
-        # 小于该体积（MB）的视频与配套 JSONL 会被丢弃；~ 表示不检查
+        # 录制切片体积小于该值（MB）时自动丢弃并连带清理配套 JSONL；~ 表示不检查
         min_video_size: 1
-        # 小于该时长（秒）的视频与配套 JSONL 会被丢弃；~ 表示不检查
+        # 录制切片时长小于该值（秒）时自动丢弃并连带清理配套 JSONL；~ 表示不检查
         min_video_duration: ~
-        # 录制组编号，可用于多任务协同；留空时每场直播自动生成
+        # 录制分组编号，用于把多段归为同一场直播；留空每场自动生成随机 ID
         group_id: ~
-        # ffmpeg 取流参数（仅 ffmpeg 下载引擎生效）
+        # 【仅 ffmpeg 引擎】传给 FFmpeg 输入端的取流附加参数
         ffmpeg_stream_args: [ '-rw_timeout','10000000',
                               '-analyzeduration','15000000',
                               '-probesize','50000000',
                               '-thread_queue_size', '16']
-        # ffmpeg输出参数(仅ffmpeg下载引擎生效)。留空则由程序按容器/是否分段自动决定：
-        #   mp4分段用 -segment_format_options movflags=+frag_keyframe+empty_moov（可边录边看且抗崩），
-        #   mp4不分段用 -movflags +frag_keyframe+empty_moov，flv不加。显式填写则完全按你的来。
+        # 【仅 ffmpeg 引擎】输出封装参数；留空由程序按容器/分段自动选择（如 mp4 自动加 frag_keyframe+empty_moov 抗崩）
         ffmpeg_output_args: ~
-        # 禁用下载速度慢时自动重启(仅ffmpeg下载引擎生效)
+        # 【仅 ffmpeg 引擎】是否禁用“下载速度过慢时自动重连”检测
         disable_lowspeed_interrupt: false
 
-    # ============ 弹幕参数 ============
+    # ============ 弹幕录制参数 ============
     danmaku_args:
-      # 是否连接弹幕服务器并为每段视频生成同名 JSONL
+      # 是否连接弹幕服务器并生成与视频同名的 .jsonl 弹幕事件文件
       enable: True
-      # 只记录程序已识别且在此列出的事件类型；未知消息和 raw 永不写入正式文件
+      # 允许落盘的事件类型白名单（可选：danmaku, gift, superchat, member, entry）；未知协议包与 raw 不写入
       record_types: [danmaku, gift, superchat, member]
-      # 弹幕流选项
+      # 弹幕连接平台选项（三平台差异见下方说明）
       stream_option:
-        # 当前直播平台的弹幕 Cookie 文件；留空时按平台默认方式连接
-        # B站使用登录导出的 Cookie JSON；抖音使用 Cookie 字典 JSON
-        # 抖音 Cookie 用于特殊情况下录制弹幕(https://github.com/SmallPeaches/DanmakuRender/issues/258)
-        # 特别提醒，使用此方法传入参数会在日志文件中明文显示，如果需要共享日志文件请确保删除了敏感信息！
+        # 弹幕认证 Cookie，留空按游客身份连接：
+        #   B站：填 WebUI 登录保存的 .login_info/b站_<账号>.json（不登录 B站会脱敏发送者用户名）
+        #   抖音：填 WebUI 登录保存的 .login_info/抖音_<账号>.json（部分直播间游客被限流时使用）
+        #   斗鱼：公开弹幕无需 Cookie，保持 ~
+        # 注意：传入文件路径或字符串可能会记录在调试日志中，分享日志前请脱敏
         dm_cookie_path: ~
-      # 高级弹幕录制参数（请确保你明白这些参数的含义后再修改）
+      # 高级弹幕录制参数
       advanced_args:
-        # 弹幕超时自动重启（秒），超过一段时间无弹幕会自动重启弹幕录制，0表示关闭
+        # 超过指定秒数未收到任何弹幕事件时自动重连弹幕流；0 表示关闭
         dm_auto_restart: 300
-        # 为正确处理分段边界，最近若干秒事件暂存在内存，正常停止会全部写入
+        # 分段边界尾缓冲窗口（秒），暂存临近边界事件以确保切段时不丢弹幕，停止时会全部刷盘
         event_tail_window: 15
-      # 当前进程的本场直播结束时，从分段 JSONL 生成营收统计
+      # 下播时自动从分段 JSONL 统计本场礼物/SC/上舰收益，并供 upload_args 简介占位符 {revenue_summary} / {top_ranking} 使用
       statistics:
         enable: False
+        # 参与金额统计的事件类型
         types: [gift, superchat, member]
+        # {top_ranking} 榜单展示前 N 名
         rank_top_n: 3
 
 # 渲染器默认参数
 render_args:
   # 纯净转码：不读取 JSONL，也不叠加弹幕
   transcode:
-    # 留空时在原视频目录生成“转码后”文件
+    # 输出目录；留空（~）在原视频目录旁生成“（转码版）”目录
     output_dir: ~
+    # 输出文件名模板；留空沿用原视频文件名并追加（转码版）
     output_name: ~
-    # 输出容器
+    # 输出封装格式（如 mp4 / mkv）
     format: mp4
-    # 失败后的重试次数
+    # 失败后重试次数
     retry: 3
-    # 输入视频的解码方式，与下面的输出编码器相互独立：
-    #   auto/true：由 FFmpeg 自动选择可用的硬件解码（推荐）
-    #   false/~：关闭硬件解码，改用 CPU
-    #   cuda：NVIDIA GPU 解码；qsv：Intel 核显解码
-    # 使用 copy 直接复制视频流时不会发生解码，此项没有实际作用
+    # 输入视频解码方式（auto/true 自动硬解、false/~ 纯 CPU、cuda、qsv）；vencoder 为 copy 时不触发解码
     hwaccel: auto
-    # 输出视频编码器，可按硬件和兼容性选择：
-    #   hevc_nvenc：NVIDIA GPU 编码 HEVC/H.265，体积较小
-    #   h264_nvenc：NVIDIA GPU 编码 H.264，兼容性更好
-    #   hevc_qsv/h264_qsv：Intel 核显编码
-    #   hevc_amf/h264_amf：AMD GPU 编码
-    #   libx265/libx264：CPU 编码，通常更慢
-    #   copy：不重新编码，直接复制原视频流；缩放时不能使用
+    # 输出视频编码器：hevc_nvenc / h264_nvenc（N卡）、hevc_qsv / h264_qsv（I卡）、hevc_amf / h264_amf（A卡）、libx265 / libx264（CPU）、copy（直通复制）
     vencoder: h264_nvenc
-    # 传给视频编码器的附加参数；例如 [-b:v, 6M] 表示目标视频码率 6 Mbps
+    # 视频编码器附加参数，例如 [-b:v, 15M] 或 [-crf, 22]
     vencoder_args: [-b:v, 15M]
-    # 音频编码器：aac 表示重新编码；copy 表示直接复制原音频流
-    # gpu_render 重新编码时，声音和画面按同一套规则修正直播流的时间戳跳变（不会音画错位）；
-    # copy 无法修正声音，网络卡顿过的录制可能音画不同步
+    # 音频编码器：aac（按时间戳对齐重编码，防网络卡顿后音画错位）或 copy（直通复制原音频）
     aencoder: aac
-    # 例如 [-b:a, 160K] 表示目标音频码率 160 kbps；aencoder 为 copy 时应写 []
+    # 音频编码附加参数，例如 [-b:a, 320K]；aencoder 为 copy 时应设为 []
     aencoder_args: [-b:a, 320K]
-    # 输出尺寸：~ 保持原尺寸；1.5 表示按比例缩放；也可写 3840x2160
+    # 输出缩放：~ 保持原分辨率；小数如 1.5 表示倍率；WxH 如 3840x2160 表示指定尺寸
     output_resize: ~
 
-  # 弹幕叠加：先由 LayoutCompiler 把 JSONL 编译成渲染计划，再交给渲染引擎
+  # 弹幕叠加渲染：先由 LayoutCompiler 将 JSONL 编译为排版计划，再交由渲染后端合成
   overlay:
-    # dmrender：纯 libass；emoji_dmrender：彩色表情；gpu_render：GPU 解码、叠加和编码
+    # 渲染引擎：
+    #   dmrender：纯 libass 传统文字字幕渲染（不支持彩色图片表情）
+    #   emoji_dmrender：CPU 渲染彩色表情与 Emoji + Pillow 药丸面板（无 N 卡可用）
+    #   gpu_render：NVDEC 硬解 + CuPy GPU 合成 + NVENC 编码（推荐，需 N 卡，可在 global.yml 中启用）
     engine: dmrender
-    # 留空时在原视频目录生成“弹幕版”文件
+    # 输出目录；留空（~）自动放到“<原视频目录>（弹幕版）”
     output_dir: ~
+    # 输出文件名模板；留空沿用原视频文件名并追加（弹幕版）
     output_name: ~
+    # 输出封装格式
     format: mp4
+    # 渲染失败重试次数
     retry: 3
-    # 输入视频的解码方式，与下面的输出编码器相互独立：
-    #   auto/true：由 FFmpeg 自动选择可用的硬件解码（推荐）
-    #   false/~：关闭硬件解码，改用 CPU
-    #   cuda：NVIDIA GPU 解码；qsv：Intel 核显解码
+    # 解码方式（auto/true、false/~、cuda、qsv）
     hwaccel: auto
-    # 弹幕叠加后必须重新编码，不能使用 copy：
-    #   hevc_nvenc：NVIDIA GPU 编码 HEVC/H.265，体积较小
-    #   h264_nvenc：NVIDIA GPU 编码 H.264，兼容性更好
-    #   hevc_qsv/h264_qsv：Intel 核显编码
-    #   hevc_amf/h264_amf：AMD GPU 编码
-    #   libx265/libx264：CPU 编码，通常更慢
+    # 输出视频编码器（弹幕叠加必须重编码，不能填 copy）：hevc_nvenc / h264_nvenc / hevc_qsv / h264_qsv / libx265 / libx264
     vencoder: h264_nvenc
-    # 传给视频编码器的附加参数；例如 [-b:v, 6M] 表示目标视频码率 6 Mbps
+    # 传给视频编码器的附加参数，例如 [-b:v, 6M] 或 [-b:v, 8M, -preset, p4]；
+    # gpu_render 仅读取其中的 -b:v、-maxrate、-bufsize、-rc、-preset，其余参数忽略
     vencoder_args: [-b:v, 6M]
-    # GPU 引擎只读取 vencoder_args 中的 -b:v、-maxrate、-bufsize、-rc、-preset，其余参数忽略；未配置的项使用编码器默认值
-    # 音频无需叠加弹幕，可选择 aac 重新编码或 copy 直接复制
+    # 音频编码器：aac（推荐，按视频时间线同步重采样防音画不同步）或 copy
     aencoder: aac
-    # 例如 [-b:a, 160K]；aencoder 为 copy 时应写 []
+    # 音频参数；aencoder 为 copy 时应设为 []
     aencoder_args: [-b:a, 320K]
-    # ~ 保持原尺寸；数字表示缩放倍率；WxH 表示目标分辨率
+    # 输出尺寸缩放（~ 保持画布尺寸；数字为倍率；也可写 WxH）
     output_resize: ~
 
-    # 所有渲染后端统一使用1080p横屏/竖屏画布；等比缩放并补黑边
-    # 宽 >= 高使用1920x1080，高 > 宽使用1080x1920；default关闭，由global/任务按需开启
+    # 统一输出到 1080p 画布（横屏 1920x1080 / 竖屏 1080x1920），等比缩放并补黑边；建议合并流时开启
     rescale_to_1080p: false
-    # 画布方向：auto 按每段源视频判断（横屏源用横屏画布、竖屏源用竖屏画布）；
-    # landscape/portrait 强制固定横屏或竖屏，另一方向补黑边；旧配置的 adaptive 按 auto 处理
+    # 画布方向：auto 按源视频分辨率自动决定横竖屏；landscape 强制横屏；portrait 强制竖屏
     rescale_orientation: auto
-    # 整场横竖屏策略（仅 gpu_render 记录分辨率时间线；建议配合 rescale_to_1080p: true 使用）
-    # 整场结束后统计横屏/竖屏各占多久：只有一个方向就直接合并；少数方向很短时，
-    # 把少数方向的分段用 GPU 重渲染到主方向画布（补黑边）再合成一个视频；否则按方向分 P
-    # 统计时忽略整场开头的秒数（开播时分辨率常不稳定）
+    # 整场横竖屏策略（仅 gpu_render 记录分辨率时间线；配合 rescale_to_1080p: true 使用）：
+    # 忽略开播前多少秒的分辨率抖动
     resolution_ignore_head_seconds: 30
-    # 短于此秒数的方向切换视为抖动，不参与统计
+    # 单段稳定分辨率至少持续多少秒才计入统计
     resolution_min_span_seconds: 60
-    # 少数方向占整场比例低于此值（0.15 = 15%）时重渲染合成一个视频
+    # 少数方向占比低于此比例（0.15 = 15%）时用 GPU 重渲染补黑边后合并为单个视频
     resolution_minority_ratio: 0.15
-    # 或少数方向总时长低于此分钟数时也重渲染；两个条件满足任一即可，都不满足则分 P
+    # 或少数方向总时长低于此分钟数时也重渲染合并；两条件均不满足时按横/竖屏切分为多 P
     resolution_minority_minutes: 10
 
-    # 以下参数适用于 emoji_dmrender 和 gpu_render
-    # 输出帧率取源帧率的最小整数倍，使其不低于此值；~ 跟随源帧率
-    # 例如设为 30 时：源 25 帧→50、源 30 帧→30；设为 50 时：源 25 帧→50、源 30 帧→60
+    # 以下参数适用于 gpu_render 与 emoji_dmrender
+    # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
     min_fps: 30
-    # 表情包目录；留空时按 JSONL 平台使用 ./emoji_pack/<platform>
+    # 指定平台表情包目录；留空按 JSONL 内平台字段自动使用 ./emoji_pack/<platform>
     emoji_pack: ~
-    # Pillow 绘制表情弹幕使用的字体；留空时自动选择
+    # 指定彩色 Emoji 字体路径（如 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf）；~ 自动查找
     emoji_font: ~
-    # GPU/Pillow 文字回退链：主字体缺字（韩文、泰文、符号等）时按顺序在这些字体里查找；
-    # 写系统字体名或字体文件路径，找不到的字体会警告并跳过；留空时只用主字体
+    # 主字体缺字时（韩文、泰文、特殊符号等）依次回退查找的系统字体列表
     fallback_fonts: [Malgun Gothic, Yu Gothic, Leelawadee UI, Nirmala UI, Segoe UI, Segoe UI Symbol, Cambria Math, Gadugi]
-    # Pillow 文字排版引擎：basic 基础排版（中英日韩足够）；auto/raqm 用于阿拉伯文、泰文等复杂文字，
-    # 需要 Pillow 支持 raqm 并安装 fribidi，且确认中英文显示不变后再开启
+    # Pillow 文字排版引擎：basic（默认较快，中英日韩够用）/ raqm（阿拉伯文/泰文等复杂脚本）/ auto
     layout_engine: auto
-    # 轨道是第一层，事件类型嵌套在所属轨道中。
+
+    # 顶部从右向左滚动弹幕轨道
     r2l:
-      # 滚动速度，单位为画布像素/秒；横竖屏、长短弹幕速度相同
-      # 240 相当于 8 秒滚过 1920 像素宽的横屏；关闭1080p缩放使用其他分辨率时不自动换算
+      # 滚动速度（画布像素/秒），240 约等于 8 秒横穿 1920px 横屏
       speed: 240
-      # 从 margin_top 以下可供 R2L 使用的垂直比例，范围 0~1
+      # 滚动弹幕区占屏幕垂直高度的比例（0~1，例如 0.3 表示占屏幕上方 30%）
       vertical_ratio: 0.3
+      # 距离屏幕顶部的边距
       margin_top: 10px
+      # 弹幕行与行之间的垂直间距
       vertical_gap: 10px
+      # 同行前后弹幕之间的最小水平安全间距
       horizontal_gap: 15px
 
       danmaku:
+        # 是否渲染普通弹幕
         enable: true
+        # 主字体名或字体文件路径，例如 Microsoft YaHei
         font: Microsoft YaHei
+        # 字号（像素）
         fontsize: 36
+        # 弹幕整体不透明度（0~1）
         opacity: 0.8
+        # 描边颜色（#RRGGBB）
         outline_color: '#000000'
+        # 描边粗细
         outline_size: 1px
+        # VIP 胶囊高亮名单：支持填用户 UID（推荐，改名不失效）或直接填用户昵称（适合抖音/斗鱼快速配置），
+        # 值可写 ~（沿用弹幕色或默认粉框）或 '#RRGGBB'（自定义边框色）；
+        # 小技巧：想找抖音/斗鱼精确 UID，可在录制出的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
+        # 示例：
+        # vip_users:
+        #   '31831236': ~          # 按 UID 匹配
+        #   '房管小明': '#FF6699'  # 按昵称匹配并自定义边框色
         vip_users: ~
+        # 按关键词正则屏蔽弹幕内容（子串匹配），示例：['^打卡$', '代练']
         filter_keywords: ~
+        # 按用户名正则整名屏蔽弹幕发送者，示例：['机器人.*']
         filter_users: ~
-        # 0/~ 不限制；支持 60char、1920px、100%
+        # 单条弹幕最大宽度限制；0/~ 不限制，支持 '60char'、'1920px'、'100%'
         max_width: 0
 
+    # 左侧药丸卡片轨道（目前承载 Super Chat / 醒目留言）
     slide_left:
+      # 轨道最大宽度（支持百分比或像素，如 18%、13%）
       width: 18%
+      # 距离屏幕左边距
       margin_left: 10px
+      # 距离屏幕底边距
       margin_bottom: 10px
+      # 相邻卡片垂直间距
       vertical_gap: 10px
+      # 卡片滑入动画时长（秒）
       enter_duration: 0.5
+      # 卡片淡出消失时长（秒）
       exit_duration: 0.5
+      # 下方卡片消失时上方卡片平滑下落的补间时长（秒）
       reflow_duration: 0.3
+      # 卡片内文字字体与字号
       font: Microsoft YaHei
       fontsize: 30
+      # 卡片上半区（用户名区）背景不透明度（0~1）
       top_opacity: 0.7
+      # 卡片下半区（正文区）背景不透明度（0~1）
       bottom_opacity: 0.3
+      # 卡片圆角半径
       corner_radius: 20px
+      # 卡片外边框线宽与不透明度
       box_border_width: 1px
       box_border_opacity: 0.45
+      # 用户名 / 正文文字描边宽度
       name_border_width: 0px
       content_border_width: 1px
+      # 用户名 / 正文文字颜色
       name_color: '#666666'
       content_color: '#FFFFFF'
+      # 按人民币金额分档配置卡片停留秒数（左闭右开 [min, max)，~ 表示无上限）
       price_duration_ranges:
         - {min_price_cny: 0, max_price_cny: 30, seconds: 30}
         - {min_price_cny: 30, max_price_cny: 50, seconds: 60}
         - {min_price_cny: 50, max_price_cny: 100, seconds: 120}
         - {min_price_cny: 100, max_price_cny: ~, seconds: 180}
+      # 按人民币金额分档配置卡片上下背景色
       price_color_ranges:
         - {min_price_cny: 0, max_price_cny: 1, top_color: '#EEF6F8', bottom_color: '#607D8B'}
         - {min_price_cny: 1, max_price_cny: 10, top_color: '#DBFFFD', bottom_color: '#3E8E95'}
@@ -341,11 +354,16 @@ render_args:
         - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
 
       superchat:
+        # 是否渲染 SC
         enable: true
+        # 低于该人民币金额的 SC 不显示（0 表示全部显示）
         min_price_cny: 0
+        # true 时优先采用平台事件自带的 SC 背景色；false 使用上方 price_color_ranges
         use_event_background_colors: true
+        # true 时优先采用平台事件自带的停留时长；false 使用上方 price_duration_ranges
         use_event_duration: true
 
+    # 右侧药丸卡片轨道（礼物与会员/上舰共用队列，样式字段含义同 slide_left）
     slide_right:
       width: 18%
       margin_right: 10px
@@ -379,74 +397,92 @@ render_args:
         - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
 
       gift:
+        # 是否渲染礼物卡片
         enable: true
-        # 连击合并：同一用户、同一礼物，相邻两次间隔不超过此秒数就合并为一条，
-        # 数字 ×1 → ×2 → … 在同一药丸上逐步更新
+        # 同用户同礼物连击合并时间窗口（秒）：间隔不超过此值会在同一卡片上累加 ×2、×3…
         combo_window_seconds: 5
+        # 低于该人民币价值的礼物不渲染（如设为 1 可过滤 1 毛钱小花等）
         min_price_cny: 0
+        # 是否使用平台自带颜色/时长（推荐保持 false 统一按 price_*_ranges 配色）
         use_event_background_colors: false
         use_event_duration: false
+        # 正文模板，可用 {gift_name} 与 {gift_count_suffix}（连击 >1 时自动为 ' xN'）
         template: '送出 {gift_name}{gift_count_suffix}'
 
       member:
+        # 是否渲染上舰/会员卡片
         enable: true
+        # 低于该人民币金额的会员事件不显示
         min_price_cny: 0
         use_event_background_colors: false
         use_event_duration: false
+        # 正文模板，可用 {member_name} 与 {member_count_suffix}
         template: '开通 {member_name}{member_count_suffix}'
 
-# 上传器默认参数
+# 上传器默认参数（单任务在 upload_args.<视频角色> 下指定 target 后自动继承对应目标配置）
 upload_args:
-  # 上传到B站
+  # 投稿到 B站
   bilibili:
-    # 上传引擎：biliwebapi（网页接口，支持合集和仅记录元数据）
+    # 上传引擎（biliwebapi 为 B站网页接口，支持追加分 P、合集与离线记录）
     engine: biliwebapi
-    # 上传账号名称，程序依靠这个来识别不同的账号，如果打算传不同账号就要设置不同的名称
+    # 账号名（对应 WebUI 中保存的文件名 .login_info/<account>.json，如 b站_主账号）
     account: bilibili
-    # 上传cookies路径，如果设置为空将会保存到./login_info/{ACCOUNT}.json
+    # 自定义 cookies JSON 路径；留空自动按 .login_info/<account>.json 查找
     cookies: ~
-    # 重试次数，如果上传遇到错误将会重试，设置为0表示不重试
+    # 上传失败重试次数；0 表示不重试
     retry: 3
-    # 上传线路，设置为空则自动选择
+    # 上传线路（如 bda2 / qn / tx / txa / bldsa / alia）；留空自动测速选择
     line: ~
-    # 上传线程数
+    # 单个视频分块并发上传线程数
     limit: 3
-    # 是否为转载视频 1-自制 2-转载
+    # 是否转载：1 自制，2 转载
     copyright: 1
-    # 转载来源，转载视频必填
+    # 转载来源（copyright 为 2 时必填）
     source: ''
-    # 分区号，分区参考 https://biliup.github.io/tid-ref.html
+    # B站投稿分区 tid（如 65 网络游戏、171 电子竞技、172 手游、17 单机游戏）
     tid: 65
-    # 封面模式：extract_frame / render_template / render_text / render_on_frame / render_text_on_frame / 空
-    # mode 为空时使用 path；动态生成失败时也会回退到 path
+    # 视频封面生成参数
     cover:
+      # 封面模式：
+      #   extract_frame：从视频自动挑选清晰且尽量睁眼的人脸帧
+      #   render_template：用 Pillow 绘制双行标题 + 年份下划线模板封面（需配合 name / year_font）
+      #   render_text：按 texts 数组绘制纯文字封面
+      #   render_on_frame / render_text_on_frame：抽帧（或指定 frame_path）叠加上方文字
+      #   ~（空）：直接使用下方 path 指定的静态图片，生成失败时也回退到 path
       mode: extract_frame
-      # render_on_frame / render_text_on_frame 可直接使用已有图片；留空时自动抽帧
+      # render_on_frame / render_text_on_frame 可指定固定底图路径；~ 则自动从视频抽帧
       frame_path: ~
+      # 静态兜底封面路径
       path: ''
+      # 模板封面叠加在抽帧底图上的底图透明度（0~1）
       frame_opacity: 0.2
-      # 所有文字渲染模式：-1 左对齐，0 居中，1 右对齐
+      # 所有文字封面模式的水平对齐：-1 左对齐，0 居中，1 右对齐
       edge: 0
-      # 主字体：可填字体文件路径、系统字体文件名（如 NotoSansSC-VF.ttf）或已安装字体名；留空用默认
+      # 主字体：可填字体文件路径、系统字体文件名（如 NotoSansSC-VF.ttf）或已安装字体名；~ 使用系统默认
       font: ~
-      # 可变字体字重（如 NotoSansSC-VF.ttf 可填 900）；留空忽略
+      # 可变字体字重（如 NotoSansSC-VF.ttf 可填 900）；~ 忽略
       font_weight: ~
-      # 年份字体（同样支持路径/文件名/字体名）；留空默认 Freestyle Script
+      # 年份字体（同样支持路径/文件名/字体名）；~ 默认 Freestyle Script
       year_font: ~
+      # 模板第一行大标题（支持 {STREAMER.NAME} 等占位符）
       name: '{STREAMER.NAME}'
+      # 模板第一行字体颜色
       name_color: '#FFFFFF'
+      # 模板第二行日期格式（使用开播时间 stime）
       time_template: '{stime.month}月{stime.day}日'
+      # 可选覆盖年份文字，默认使用 {stime.year}
       # year: '{stime.year}'
-      # render_text / render_text_on_frame 使用以下两个数组；一个颜色会应用到全部文字
+      # render_text / render_text_on_frame 使用的文字列表与对应颜色列表
       # texts: ['第一行', 'vs', '第三行']
       # colors: ['#FFFFFF', '#FF99FF', '#FFFFFF']
-      # transparent: false  # 仅 render_text 使用；true 时输出透明背景
+      # transparent: false  # 仅 render_text 使用；true 时输出透明背景 PNG
+      # 封面宽高比（默认 16/9）
       ratio: 16/9
+      # 自动抽帧时的候选抽样帧数
       sample_count: 10
-    # 标题，可以使用关键字替换
-    # 默认的例子：[飞天狙想要努力变胖/直播回放] 晚上七点半比赛 2023年2月24日 （带弹幕版）
+    # 稿件标题模板，常用占位符：{STREAMER.NAME} / {TITLE} / {STIME.*} / {ETIME.*} / {CTIME.*}
     title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
-    # 简介，可以使用关键字替换
+    # 稿件简介模板（开启弹幕统计时可用 {revenue_summary} / {top_ranking}）
     desc: |
       {STREAMER.NAME} 的直播回放
       标题：{TITLE} 
@@ -456,59 +492,62 @@ upload_args:
       ————————————
       由EmojiDanmakuRender录制：
       https://github.com/zhixin626/EmojiDanmakuRender
-    # 动态内容，可以使用关键字替换
+    # 动态发布内容模板
     dynamic: '{STREAMER.NAME} 的直播回放，{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
-    # 标签（一定要有！多个标签逗号分割）
+    # 稿件标签（必填！多个标签用英文逗号分隔，如 '主播名,直播回放'）
     tag: '直播回放'
-    # 延迟发布，单位秒，如果需要的话至少设置14400秒（4个小时）
+    # 定时延迟发布秒数（需 >= 14400 秒即 4 小时）；0 表示立即提交审核
     dtime: 0
-    # 是否开启杜比音效? 0-关闭 1-开启
+    # 是否标记杜比音效（0 关闭，1 开启）
     dolby: 0
-    # 允许转载? 0-允许转载，1-禁止转载
+    # 是否禁止转载（0 允许转载，1 禁止转载）
     no_reprint: 1
-    # 是否尽自己可见? 0-否 1-是
+    # 是否仅自己可见（0 公开，1 仅自己可见）
     is_only_self: 0
-    # 以下参数主要由 biliwebapi 使用
-    # 跳过真实上传，只生成/更新本地稿件元数据；适合先合并、后统一上传的流程
+    # 跳过真实上传仅生成本地元数据（通常保持 false）
     skip_upload: false
-    # 是否把稿件信息写入本地 metadata 记录
+    # 是否把投稿元数据记录到本地记录文件
     record_metadata: false
-    # 是否把新稿件加入指定合集
+    # 是否将新发布的稿件自动加入下方 season_id 指定的 B站合集
     add_to_list: false
+    # B站合集 ID（数字，可在 B站创作中心合集管理或 WebUI 合集下拉选择查看）
     season_id: ~
-    # 按天或按月查找历史稿件并追加分P；可选 daily / monthly / ~
+    # 按周期自动向历史同标题/同周期稿件追加分 P：daily（每日一稿） / monthly（每月一稿） / ~（每次单发新稿件）
     auto_append_period: ~
-    # 周期追加已有稿件时，每个上传任务只附加一次；{p_n} 表示本次任务对应的分P（如 p2,p3）
-    # 分隔线由 append_desc 自己配置；为空则不追加，合并后最多2000字符
+    # 向已有稿件追加分 P 时额外追加到简介末尾的文本；可用 {p_n} 表示本次新增分 P（如 p2,p3）；~ 不追加
     append_desc: ~
-    # 免打扰参数
+    # 免打扰开关（0 关闭，1 不向粉丝推送动态）
     no_disturbance: 0
-    # B站投稿水印：0-关闭，1-开启；接口中会转换为 watermark.state
+    # B站投稿水印（0 关闭，1 开启）
     watermark: 0
-    # 是否从个人空间隐藏稿件：0-不隐藏，1-隐藏
+    # 是否在个人空间隐藏该稿件（0 不隐藏，1 隐藏）
     space_hidden: 0
-    # biliwebapi 其他尚未正式建模的透传字段
+    # 透传给 B站投稿接口的额外底层字段
     extra_kwargs: {}
   
-  # 上传到 AcFun
+  # 投稿到 AcFun
   acfun:
+    # 上传引擎
     engine: acfun
+    # 账号名（对应 .login_info/<account>.json，例如 A站_主账号）
     account: acfun
-    login_info: ~
+    # 上传失败重试次数
     retry: 0
+    # AcFun 分区频道 ID（可在 AcFun 网页投稿页抓包查看）
     channel_id: 218
+    # 创作类型（3 表示其他/实况）
     creation_type: 3
-    copyright: 1  # 1: 自制原创, 0: 转载
-    watermark_position: 3   # 水印位置 0-3
+    # 是否原创（1 自制原创，0 转载）
+    copyright: 1
+    # 水印位置（0-3）与是否带签名水印
+    watermark_position: 3
     watermark_signature: false
-    # AcFun 默认直接从视频抽帧作为封面
+    # AcFun 封面配置（字段含义同 B站 cover）
     cover:
       mode: extract_frame
-      # render_on_frame 可直接使用已有图片；留空时从待上传视频自动抽帧
       frame_path: ~
       path: ''
       frame_opacity: 0.2
-      # 主字体 / 可变字重 / 年份字体；留空使用默认
       font: ~
       font_weight: ~
       year_font: ~
@@ -517,8 +556,11 @@ upload_args:
       time_template: '{stime.month}月{stime.day}日'
       ratio: 16/9
       sample_count: 10
+    # 标签列表（例如 ['直播回放', '游戏']）
     tag: []
+    # 动态内容
     dynamic: ''
+    # 稿件标题与简介模板
     title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     desc: |
       {STREAMER.NAME} 的直播回放
@@ -527,46 +569,44 @@ upload_args:
       直播地址：{STREAMER.URL}
 
 # 清理器默认参数
-# 这里定义“清理方法”的公共参数；任务配置再以文件角色为键选择 method：
+# 此处定义各“清理方法”的默认延迟/目标；任务配置再在 clean_args 下按文件角色选择 method：
 #   raw_video        原始录播视频
 #   danmaku_file     弹幕记录文件（.jsonl）
 #   transcoded_video 转码后视频
 #   dm_video         弹幕版视频
 #   merge_source     合并完成后的零散源分段
-# 程序会在对应文件不再被后续流程使用时自动派发给清理器（不接受 '+' 拼接键名）。
+# 程序会在对应文件不再被后续流程使用时自动派发清理任务
 clean_args:
-  # 移入系统回收站（可恢复）
+  # 移入系统回收站（推荐，误删可恢复）
   send2trash:
+    # 延迟多少秒后移入回收站（172800 = 48 小时，64800 = 18 小时）
     delay: 172800
-  # 直接永久删除
+  # 直接永久删除（不经过回收站，谨慎使用）
   delete:
+    # 延迟多少秒后永久删除
     delay: 172800
-  # 移动到指定目录
+  # 移动到指定归档目录
   move:
-    # 目标文件夹，可以使用关键字替换，文件夹不存在会自动创建
+    # 目标文件夹（支持 {STREAMER.NAME} 等占位符，不存在会自动创建）
     dest: ~
+    # 延迟多少秒后移动
     delay: 86400
 
-# 录制分段合并参数（可选，按 group_id 把同场直播的多个分段合并）
-# 开关在 common_event_args.auto_merge；这里只放合并的具体参数。
-# 分辨率一致的连续分段无损合并成一个文件；分辨率不一致时不做重编码，
-# 按「连续同分辨率」分成多个文件（单独的段直通复制），按时间顺序依次上传；
-# 合并成功后源分段统一按 clean_args.merge_source 清理。
+# 录制分段合并参数（配合 common_event_args.auto_merge: true 使用）
+# 分辨率一致的连续分段无损拼接；分辨率不一致时不重编码，按连续同分辨率分段输出并在超出时切分
 merge_args:
-  # 要合并的视频类型，可选 raw_video / transcoded_video / dm_video，可多选，例如 ['dm_video']
+  # 要合并的视频角色列表，可选 raw_video / transcoded_video / dm_video，例如 ['dm_video']
   merge_type: ~
-  # 是否对合并后的音频做增益
+  # 是否对合并后的音频整体做音量增益处理
   is_amplify: False
-  # 增益分贝数（is_amplify 为 True 时生效）
+  # 音量增益分贝数（is_amplify 为 True 时生效，例如 10 或 20）
   extra_gain_db: 0
-  # 合并后输出文件名模板，可用 {stime} 占位，例如 {stime.month:02d}月{stime.day:02d}日；
-  # 因分辨率不一致产出多个文件时，自动按时间顺序追加 _part1/_part2 序号
+  # 合并后输出文件名模板（支持 {stime} 时间对象，例如 '{stime.month:02d}月{stime.day:02d}日'）；
+  # 因分辨率切换或超长产出多个文件时自动追加 _part1 / _part2
   file_name_template: "{stime.month}月{stime.day}日"
-  # 合并失败的重试次数（用尽后挂起转入 WebUI 人工处理队列）
+  # 合并失败重试次数（耗尽后挂起并可在 WebUI 队列人工重试）
   retry: 3
-  # 单个合并视频的最长时长（秒），默认 34200 = 9.5 小时。合并前检查总时长，超过时用最少的份数
-  # 在分段之间尽量均匀地分配，分别合并并追加 _part1/_part2 序号（例如 24 小时分成 8+8+8）；
-  # 单独一段本身超长时无法无损再切，原样输出。0 表示不限制
+  # 单个合并成片的最长秒数（34200 = 9.5 小时，适配 B站单 P 时长限制）；超出时自动均匀分成多份，0 表示不限制
   max_duration: 34200
 
 # Bark 开播推送参数（可选，仅支持 iOS / iPadOS Bark App）
@@ -583,13 +623,15 @@ bark_args:
   # 推送铃声，支持 Bark 内置铃声名（如 birdsong、glass、healthnotification、silence）
   sound: birdsong
 
+# WebUI 管理后台全局配置
 webui:
-  # 是否启动 WebUI/API
+  # 是否启动内置 WebUI 与 HTTP API
   web_api: true
-  # 监听地址。0.0.0.0 允许局域网访问；只允许本机时使用 127.0.0.1
+  # 监听地址：127.0.0.1 仅本机访问；0.0.0.0 允许局域网其他设备访问
   host: 127.0.0.1
+  # WebUI 监听端口（同一台机器运行多套配置目录时端口不可重复）
   port: 5000
-  # 是否要求登录。开放到局域网时建议设为 true 并修改账号密码
+  # 是否强制登录鉴权；host 设为 0.0.0.0 时强烈建议设为 true 并修改默认密码
   force_login: true
   username: admin
   password: admin
