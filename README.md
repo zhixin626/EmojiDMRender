@@ -158,7 +158,6 @@ DMR/
 - `merge_only.py`：单独执行分段无损合并。
 - `upload_only.py`：单独将本地成片按任务配置并行分 P 投稿。
 - `cover_only.py`：交互式单独生成视频或文字封面。
-- `tools/run_danmu.py` / `tools/sample_unknown.py`：终端实时监听直播间弹幕或采样未识别协议包。
 
 ---
 
