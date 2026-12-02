@@ -157,7 +157,7 @@ class Cleaner():
 
             task_id = uuid()
             now = time.time()
-            delay = config.get('delay', 0)
+            delay = max(0.0, float(config.get('delay', 0) or 0) * 60.0)
             clean_args = config.get('args', {})
             files_info = config.get('files') or []
 

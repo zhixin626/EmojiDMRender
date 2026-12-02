@@ -198,11 +198,9 @@ class Uploader():
                     data={'config': task.get('config', {}), 'error': str(desc), 'extra': task.get('_extra')},
                 )
             else:
-                skipped_upload = task.get('args', {}).get('skip_upload', False)
-                action = '投稿资料生成完成（已跳过上传）' if skipped_upload else '上传完成'
                 self._pipeSend(
                     event='end',
-                    msg=f"视频 {[f.path for f in task['files']]} {action}: {desc}",
+                    msg=f"视频 {[f.path for f in task['files']]} 上传完成: {desc}",
                     target=task['source'],
                     request_id=task['request_id'],
                     dtype='dict',

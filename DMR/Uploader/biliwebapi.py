@@ -12,7 +12,6 @@ import sys
 import threading
 import time
 import copy
-import yaml
 from dataclasses import asdict, dataclass, field, InitVar
 from json import JSONDecodeError
 from os.path import splitext, basename
@@ -34,7 +33,6 @@ from .bvid_history import read_period_bvid, write_period_bvid
 
 
 logger = logging.getLogger(__name__)
-_METADATA_LOCK = threading.RLock()
 
 
 class _UploadEndpointPool:
@@ -55,18 +53,6 @@ class _UploadEndpointPool:
         with self._lock:
             self._disabled.add(url)
             return next((candidate for candidate in self._urls if candidate not in self._disabled), None)
-
-
-class _MetadataDumper(yaml.SafeDumper):
-    pass
-
-
-def _represent_metadata_string(dumper, value):
-    style = '|' if '\n' in value else None
-    return dumper.represent_scalar('tag:yaml.org,2002:str', value, style=style)
-
-
-_MetadataDumper.add_representer(str, _represent_metadata_string)
 
 
 class BiliWebApi:
@@ -246,7 +232,6 @@ class BiliWebApi:
         video = Data(
             tid=config.get('tid', 21),
             copyright=config.get('copyright', 1),
-            dolby=config.get('dolby', 0),
             hires=config.get('hires', 0),
             no_reprint=config.get('no_reprint', 0),
             is_only_self=config.get('is_only_self', 0),
@@ -255,7 +240,6 @@ class BiliWebApi:
             no_disturbance=config.get('no_disturbance', 0),
             watermark={'state': config.get('watermark', 0)},
             space_hidden=config.get('space_hidden', 0),
-            extra_kwargs=config.get('extra_kwargs', {}),
         )
         if config.get('dtime') and config['dtime'] >= 14400:
             video.delay_time(int(time.time() + config['dtime']))
@@ -284,7 +268,7 @@ class BiliWebApi:
             video.tag = replace_keywords(video.tag, video_info)
         if config.get('source'):
             video.source = replace_keywords(config['source'], video_info)
-        # 先只准备本地封面；实际上传由 upload() 在确认不是 skip_upload 后执行。
+        # 先准备本地封面，实际投稿前在 upload() 内上传
         cover_file, generated = prepare_cover(
             video_info.get('path'),
             config.get('cover'),
@@ -327,74 +311,6 @@ class BiliWebApi:
             os.replace(cover_file, destination)
         return destination
 
-    @staticmethod
-    def _cover_reference(cover_file, video_path):
-        if not isinstance(cover_file, str):
-            return ''
-        if os.path.dirname(os.path.abspath(cover_file)) == os.path.dirname(os.path.abspath(video_path)):
-            return basename(cover_file)
-        return cover_file
-
-    def _record_metadata(self, video_info, video, cover_file=None):
-        with _METADATA_LOCK:
-            self._record_metadata_locked(video_info, video, cover_file)
-
-    def _record_metadata_locked(self, video_info, video, cover_file=None):
-        """Upsert formatted publish data into metadata.yml beside the final video."""
-        output_dir = os.path.dirname(os.path.abspath(video_info['path']))
-        metadata_path = os.path.join(output_dir, 'metadata.yml')
-        try:
-            if os.path.exists(metadata_path):
-                with open(metadata_path, 'r', encoding='utf-8') as f:
-                    metadata = yaml.safe_load(f) or {}
-            else:
-                metadata = {}
-        except (OSError, yaml.YAMLError) as e:
-            logger.warning(f'读取投稿资料文件失败，将重新创建: {metadata_path}: {e}')
-            metadata = {}
-
-        # 兼容此前生成的 version/records 结构：下次写入时自动转换为
-        # ``视频文件名 -> 账号 -> 投稿资料``，不保留内部 file_id。
-        legacy_records = metadata.pop('records', None)
-        metadata.pop('version', None)
-        if isinstance(legacy_records, dict):
-            for legacy in legacy_records.values():
-                if not isinstance(legacy, dict):
-                    continue
-                legacy_video = legacy.get('video')
-                legacy_account = legacy.get('account')
-                if not legacy_video or not legacy_account:
-                    continue
-                legacy_tag = legacy.get('tag', '')
-                if isinstance(legacy_tag, list):
-                    legacy_tag = ','.join(str(tag) for tag in legacy_tag)
-                metadata.setdefault(legacy_video, {})[legacy_account] = {
-                    'cover': legacy.get('cover', ''),
-                    'title': legacy.get('title', ''),
-                    'dynamic': str(legacy.get('dynamic', '')).rstrip('\r\n'),
-                    'tag': str(legacy_tag),
-                    'desc': str(legacy.get('desc', '')).rstrip('\r\n'),
-                }
-
-        video_name = basename(video_info['path'])
-        account = self.account or ''
-        account_records = metadata.get(video_name)
-        if not isinstance(account_records, dict):
-            account_records = {}
-            metadata[video_name] = account_records
-        if cover_file is None:
-            cover_file = self._cover_file
-        account_records[account] = {
-            'cover': self._cover_reference(cover_file, video_info['path']),
-            'title': video.title,
-            'dynamic': str(video.dynamic or '').rstrip('\r\n'),
-            'tag': str(video.tag or ''),
-            'desc': str(video.desc or '').rstrip('\r\n'),
-        }
-        with open(metadata_path, 'w', encoding='utf-8', newline='\n') as f:
-            yaml.dump(metadata, f, Dumper=_MetadataDumper, allow_unicode=True, sort_keys=False)
-        logger.info(f'已记录投稿资料: {metadata_path} ({video_name}/{account})')
-
     def _upload_pending_cover(self, video, config):
         """Upload the locally prepared cover; cover failures do not block submission."""
         cover_file = self._cover_file
@@ -424,14 +340,6 @@ class BiliWebApi:
         n_files = len(files)
         if not n_files:
             return False, '没有需要上传的视频文件'
-        if kwargs.get('skip_upload'):
-            # 资料模式不读取远端稿件、不上传封面，也不提交视频。
-            template_session = {**(session or {}), 'p_n': self._part_numbers(0, n_files)}
-            archive_video = self.videoinfo_to_videos(files[0], kwargs, template_session)
-            if kwargs.get('record_metadata'):
-                self._record_metadata(files[0], archive_video)
-            self.videos = None
-            return True, '投稿资料已生成，已跳过上传'
         self._gen_cover = None   # 仅 is_new 时由 videoinfo_to_videos 写入；追加上传不生成新封面
         if not videos:
             # 周期追加：未显式指定稿件且开启 auto_append_period 时，查历史决定是否追加到已有稿件
@@ -459,9 +367,6 @@ class BiliWebApi:
             videos = self.videoinfo_to_videos(files[0], kwargs, template_session)
         logger.info('本次上传任务对应分P：%s', part_numbers)
         if is_new:
-            if kwargs.get('record_metadata'):
-                # 先记录本地封面；投稿成功后会用平台封面地址更新此条记录。
-                self._record_metadata(files[0], videos)
             self._upload_pending_cover(videos, kwargs)
         formatted_append_desc = None
         if (
@@ -532,9 +437,6 @@ class BiliWebApi:
         if status and is_new and kwargs.get('auto_append_period') in ('monthly', 'daily') and kwargs.get('output_dir'):
             write_period_bvid(kwargs['output_dir'], (session or {}).get('stime'),
                               videos.bvid, period=kwargs['auto_append_period'], account=kwargs.get('account'))
-
-        if status and is_new and kwargs.get('record_metadata'):
-            self._record_metadata(files[0], videos, cover_file=videos.cover)
 
         # 动态生成的封面：上传成功就删本地文件；失败则把路径随返回值带回（留给 WebUI 人工处理）
         gen_cover = getattr(self, '_gen_cover', None)
@@ -1072,10 +974,7 @@ class BiliWebApi:
         edit = videos.bvid is not None
         if self.sort_videos:
             videos.videos.sort(key=lambda x: x['title'])
-        # 不能提交 extra_kwargs 字段，提前处理
         post_data = asdict(videos)
-        for key, value in (post_data.pop('extra_kwargs', None) or {}).items():
-            post_data.setdefault(key, value)
 
         # self.__session.get('https://member.bilibili.com/x/geetest/pre/add', timeout=5)
         ret = self.submit_web(post_data, edit=edit)
@@ -1132,7 +1031,6 @@ class Data:
     no_disturbance: int = 0
     watermark: dict = field(default_factory=lambda: {'state': 0})
     space_hidden: int = 0
-    extra_kwargs: dict = field(default_factory=dict)
 
     bvid: int = None
     # interactive: int = 0

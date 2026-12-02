@@ -132,12 +132,12 @@ upload_args:
       礼物：{revenue_summary}
       排名：{top_ranking}
 
-# 清理方式默认参数（64800 秒 = 18 小时后执行）
+# 清理方式默认参数（1080 分钟 = 18 小时后执行）
 clean_args:
   send2trash:
-    delay: 64800
+    delay: 1080
   delete:
-    delay: 64800
+    delay: 1080
 
 # Bark 开播手机推送（可选，需在 .login_info/.env 写入 BARK_KEY=你的Key）
 bark_args:

@@ -151,8 +151,7 @@ class Config():
                             target = upload_arg.get('target', 'bilibili')
                             if not global_upload_args.get(target):
                                 raise ValueError(f'不存在可用的上传目标 {target}.')
-                            # 上传配置也递归合并，任务可以只覆盖 cover、
-                            # extra_kwargs 等嵌套配置中的个别字段。
+                            # 上传配置也递归合并，任务可以只覆盖 cover 中的个别字段。
                             upload_config = merge_dict(
                                 deepcopy(global_upload_args[target]),
                                 upload_arg,
@@ -253,12 +252,11 @@ class Config():
                 if not isinstance(item, dict):
                     continue
                 target = item.get('target', 'bilibili')
-                cookies = str(item.get('cookies') or '').strip()
                 account = str(item.get('account') or '').strip()
-                cookie_path = cookies or (f'.login_info/{account}.json' if account else '')
+                cookie_path = f'.login_info/{account}.json' if account else ''
                 label = f'{video_type}[{idx}]({target})'
                 if not cookie_path:
-                    missing.append(f'{label}: 未配置 cookies 或 account')
+                    missing.append(f'{label}: 未配置 account')
                 elif not os.path.isfile(cookie_path):
                     missing.append(f'{label}: 找不到 Cookie 文件 {cookie_path}')
         return missing

@@ -389,10 +389,8 @@ upload_args:
   bilibili:
     # 上传引擎（biliwebapi 为 B站网页接口，支持追加分 P、合集与离线记录）
     engine: biliwebapi
-    # 账号名（对应 WebUI 中保存的文件名 .login_info/<account>.json，如 b站_主账号）
-    account: bilibili
-    # 自定义 cookies JSON 路径；留空自动按 .login_info/<account>.json 查找
-    cookies: ~
+    # 账号名（开启自动上传时必填，对应 WebUI「Cookie 管理」保存的 .login_info/<account>.json，如 b站_主账号）
+    account: ~
     # 上传失败重试次数；0 表示不重试
     retry: 3
     # 上传线路（如 bda2 / qn / tx / txa / bldsa / alia）；留空自动测速选择
@@ -462,16 +460,10 @@ upload_args:
     tag: '直播回放'
     # 定时延迟发布秒数（需 >= 14400 秒即 4 小时）；0 表示立即提交审核
     dtime: 0
-    # 是否标记杜比音效（0 关闭，1 开启）
-    dolby: 0
     # 是否禁止转载（0 允许转载，1 禁止转载）
     no_reprint: 1
     # 是否仅自己可见（0 公开，1 仅自己可见）
     is_only_self: 0
-    # 跳过真实上传仅生成本地元数据（通常保持 false）
-    skip_upload: false
-    # 是否把投稿元数据记录到本地记录文件
-    record_metadata: false
     # 是否将新发布的稿件自动加入下方 season_id 指定的 B站合集
     add_to_list: false
     # B站合集 ID（数字，可在 B站创作中心合集管理或 WebUI 合集下拉选择查看）
@@ -486,17 +478,15 @@ upload_args:
     watermark: 0
     # 是否在个人空间隐藏该稿件（0 不隐藏，1 隐藏）
     space_hidden: 0
-    # 透传给 B站投稿接口的额外底层字段
-    extra_kwargs: {}
   
   # 投稿到 AcFun
   acfun:
     # 上传引擎
     engine: acfun
-    # 账号名（对应 .login_info/<account>.json，例如 A站_主账号）
-    account: acfun
-    # 上传失败重试次数
-    retry: 0
+    # 账号名（开启自动上传时必填，对应 WebUI「Cookie 管理」保存的 .login_info/<account>.json，例如 A站_主账号）
+    account: ~
+    # 上传失败重试次数；0 表示不重试
+    retry: 3
     # AcFun 分区频道 ID（可在 AcFun 网页投稿页抓包查看）
     channel_id: 218
     # 创作类型（3 表示其他/实况）
@@ -512,6 +502,7 @@ upload_args:
       frame_path: ~
       path: ''
       frame_opacity: 0.2
+      edge: 0
       font: ~
       font_weight: ~
       year_font: ~
@@ -543,18 +534,18 @@ upload_args:
 clean_args:
   # 移入系统回收站（推荐，误删可恢复）
   send2trash:
-    # 延迟多少秒后移入回收站（172800 = 48 小时，64800 = 18 小时）
-    delay: 172800
+    # 延迟多少分钟后移入回收站（2880 = 48 小时，1080 = 18 小时；0 表示立即执行）
+    delay: 2880
   # 直接永久删除（不经过回收站，谨慎使用）
   delete:
-    # 延迟多少秒后永久删除
-    delay: 172800
+    # 延迟多少分钟后永久删除
+    delay: 2880
   # 移动到指定归档目录
   move:
     # 目标文件夹（支持 {STREAMER.NAME} 等占位符，不存在会自动创建）
     dest: ~
-    # 延迟多少秒后移动
-    delay: 86400
+    # 延迟多少分钟后移动（1440 = 24 小时）
+    delay: 1440
 
 # 录制分段合并参数（配合 common_event_args.auto_merge: true 使用）
 # 分辨率一致的连续分段无损拼接；分辨率不一致时不重编码，按连续同分辨率分段输出并在超出时切分
