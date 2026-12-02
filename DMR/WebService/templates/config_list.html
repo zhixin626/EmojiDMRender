@@ -217,30 +217,53 @@
     #helper-overlay .helper-chip:hover .helper-chip-id {
         color: #bbb;
     }
-    #helper-overlay .helper-season-row {
+    .helper-season-row {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        text-align: left;
-        padding: 8px 12px;
-        width: 100%;
+        gap: 10px;
+        padding: 7px 10px;
         background: #1c1c1c;
-        border-color: #2e2e2e;
+        border: 1px solid #2e2e2e;
+        border-radius: 6px;
         color: #ddd;
+        transition: background-color 0.15s, border-color 0.15s;
     }
-    #helper-overlay .helper-season-row:hover {
-        background: #282828;
-        border-color: #4a4a4a;
+    .helper-season-row:hover {
+        background: #242424;
+        border-color: #444;
     }
-    .helper-season-id {
+    .helper-season-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.85rem;
+        cursor: pointer;
+    }
+    .helper-season-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    #helper-overlay .helper-season-id {
         font-family: Consolas, monospace;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         color: #b8b8b8;
         background: #141414;
         border: 1px solid #2e2e2e;
-        padding: 2px 8px;
+        padding: 3px 8px;
         border-radius: 4px;
-        flex-shrink: 0;
+    }
+    #helper-overlay .helper-season-sync {
+        font-size: 0.8rem;
+        padding: 3px 9px;
+    }
+    #helper-overlay .helper-season-sync:disabled {
+        opacity: 0.55;
+        cursor: default;
     }
     #helper-pane-placeholders table {
         margin-top: 0;
@@ -297,6 +320,7 @@
                 <button onclick="loadSeasons()">刷新合集</button>
             </div>
             <div id="seasons-status" style="color:#888;font-size:0.82rem;"></div>
+            <div id="seasons-sync-result" style="display:none;background:#141414;border:1px solid #2e2e2e;border-radius:6px;padding:8px 10px;font-size:0.8rem;color:#ccc;white-space:pre-wrap;max-height:120px;overflow-y:auto;"></div>
             <div id="seasons-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
 
@@ -948,6 +972,11 @@
         var sel = document.getElementById('seasons-account');
         var chosen = sel.value || '';
         var st = document.getElementById('seasons-status');
+        var resBox = document.getElementById('seasons-sync-result');
+        if (resBox) {
+            resBox.style.display = 'none';
+            resBox.textContent = '';
+        }
         st.textContent = '正在拉取合集列表...';
         var url = '/api/bili/seasons' + (chosen ? '?account=' + encodeURIComponent(chosen) : '');
         fetch(url)
@@ -969,10 +998,53 @@
                     return;
                 }
                 _helperSeasons = d.seasons || [];
-                st.textContent = '账号 ' + d.account + ' 共 ' + _helperSeasons.length + ' 个合集（点击任意一项复制 season_id）';
+                st.textContent = '账号 ' + d.account + ' 共 ' + _helperSeasons.length + ' 个合集（点击编号复制 season_id，或点击「同步标题」同步合集分集标题）';
                 renderSeasons();
             })
             .catch(function (e) { st.textContent = '请求失败: ' + e; });
+    }
+
+    function syncSeasonTitle(seasonId, seasonTitle, btn) {
+        var account = (document.getElementById('seasons-account').value || '').trim();
+        var st = document.getElementById('seasons-status');
+        var resBox = document.getElementById('seasons-sync-result');
+        if (!account) {
+            st.textContent = '请先选择 B站账号';
+            return;
+        }
+        if (!confirm('确定将合集「' + seasonTitle + '」(' + seasonId + ') 内所有视频的合集标题同步为最新稿件标题吗？')) {
+            return;
+        }
+        var oldText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '同步中...';
+        st.textContent = '正在同步合集「' + seasonTitle + '」的标题...';
+        fetch('/api/synctitle', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ account: account, season_id: String(seasonId) })
+        })
+            .then(function (r) {
+                return r.text().then(function (txt) {
+                    return { ok: r.ok, text: txt };
+                });
+            })
+            .then(function (res) {
+                btn.disabled = false;
+                btn.textContent = oldText;
+                st.textContent = res.ok
+                    ? ('合集「' + seasonTitle + '」同步完成')
+                    : ('合集「' + seasonTitle + '」同步失败');
+                if (resBox) {
+                    resBox.textContent = res.text || '';
+                    resBox.style.display = res.text ? 'block' : 'none';
+                }
+            })
+            .catch(function (e) {
+                btn.disabled = false;
+                btn.textContent = oldText;
+                st.textContent = '同步请求失败: ' + e;
+            });
     }
 
     function renderSeasons() {
@@ -988,16 +1060,34 @@
             return;
         }
         filtered.forEach(function (s) {
-            var row = document.createElement('button');
+            var row = document.createElement('div');
             row.className = 'helper-season-row';
+
             var left = document.createElement('span');
+            left.className = 'helper-season-title';
+            left.title = '点击复制 season_id';
             left.textContent = s.title;
-            var right = document.createElement('code');
-            right.className = 'helper-season-id';
-            right.textContent = String(s.id);
+            left.onclick = function () { copyHelperValue(s.id); };
+
+            var actions = document.createElement('div');
+            actions.className = 'helper-season-actions';
+
+            var idBtn = document.createElement('button');
+            idBtn.className = 'helper-season-id';
+            idBtn.title = '点击复制 season_id';
+            idBtn.textContent = String(s.id);
+            idBtn.onclick = function () { copyHelperValue(s.id); };
+
+            var syncBtn = document.createElement('button');
+            syncBtn.className = 'helper-season-sync';
+            syncBtn.title = '将合集内各视频标题同步为最新稿件标题';
+            syncBtn.textContent = '同步标题';
+            syncBtn.onclick = function () { syncSeasonTitle(s.id, s.title, syncBtn); };
+
+            actions.appendChild(idBtn);
+            actions.appendChild(syncBtn);
             row.appendChild(left);
-            row.appendChild(right);
-            row.onclick = function () { copyHelperValue(s.id); };
+            row.appendChild(actions);
             wrap.appendChild(row);
         });
     }
