@@ -270,10 +270,12 @@ render_args:
     # 以下参数适用于 gpu_render 与 cpu_render
     # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
     min_fps: 30
-    # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji 实现开箱即用）：
-    #   - 填 Segoe UI Emoji 或留空（~）：自动使用系统自带 Emoji 字体（Windows 为 seguiemj.ttf）
+    # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji）：
+    #   - 填 Segoe UI Emoji 或留空（~）：自动使用系统自带 Emoji 字体（Windows 为 seguiemj.ttf，缺字或非 Windows 环境会自动回退）
     #   - 想要更好看的彩色/3D 样式，可自行下载 NotoColorEmoji.ttf 或 Noto-3D-128.ttf 放到 fonts/ 目录后，
     #     填 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf
+    # 注：各直播平台图片表情包（如 [狗头]、[比心]）请在 WebUI「表情包管理」页点击检查更新自动下载到 ./emoji_pack/；
+    #     其中 B 站房间/大表情（emoticon）渲染时按需自动下载，斗鱼表情完整，抖音可能缺少极少数隐藏表情（不影响正常渲染）。
     emoji_font: Segoe UI Emoji
 
     # 顶部从右向左滚动弹幕轨道
