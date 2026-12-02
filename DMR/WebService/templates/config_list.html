@@ -13,7 +13,13 @@
     </div>
 
     <div class="table-scroll">
-    <table>
+    <table class="table-fixed">
+        <colgroup>
+            <col style="width:40%;">
+            <col style="width:20%;">
+            <col style="width:22%;">
+            <col style="width:18%;">
+        </colgroup>
         <thead>
             <tr>
                 <th class="col-left">文件名</th>
@@ -35,11 +41,18 @@
         <div class="btn-row"><button class="btn-primary" onclick="openLoginDialog()">＋ 新增账号</button></div>
     </div>
     <div class="table-scroll">
-    <table>
+    <table class="table-fixed">
+        <colgroup>
+            <col style="width:14%;">
+            <col style="width:20%;">
+            <col style="width:24%;">
+            <col style="width:18%;">
+            <col style="width:24%;">
+        </colgroup>
         <thead>
             <tr>
                 <th class="col-left">平台</th>
-                <th class="col-left">账号</th>
+                <th class="col-center">账号</th>
                 <th class="col-center">过期时间</th>
                 <th class="col-center">状态</th>
                 <th class="col-actions">操作</th>
@@ -513,38 +526,27 @@
             ? '<button class="btn-subtle op-edit" data-fn="' + fnAttr + '">编辑</button>'
             : '';
 
-        // global 全局配置：不加整行底色，保留禁用态「停用」按钮并用包裹元素提示无法停用，只能重启生效
+        // global 全局配置：启用状态徽标不可点击（悬停提示无法停用），操作列只保留「编辑」，只能重启生效
         if (c.is_global) {
-            var gOps = [];
-            if (editOp) gOps.push(editOp);
-            gOps.push('<span title="全局配置必须启用，无法停用" style="display:inline-flex;cursor:not-allowed;"><button class="btn-subtle" disabled style="pointer-events:none;">停用</button></span>');
             return '<tr>' +
                 '<td class="col-left">' + nameCell + '</td>' +
-                '<td class="col-center"><span title="全局配置必须启用" style="color:var(--accent-text);font-weight:600;">● 全局启用</span></td>' +
+                '<td class="col-center"><span class="status-pill is-global" title="全局配置必须启用，无法停用">● 全局启用</span></td>' +
                 '<td class="col-center">' + changeCell + '</td>' +
-                '<td class="col-actions"><div class="btn-row">' + gOps.join('') + '</div></td>' +
+                '<td class="col-actions">' + (editOp ? '<div class="btn-row">' + editOp + '</div>' : '—') + '</td>' +
                 '</tr>';
         }
 
-        // 启用状态：绿●已启用 / 灰○未启用（指真加载进引擎在跑），磁盘已删的显示 —
+        // 启用状态：直接点击徽标切换启停（绿●已启用 / 灰○未启用），磁盘已删的显示 —
         var enableCell = !c.exists ? '—'
             : (c.enabled
-                ? '<span style="color:var(--success-color);font-weight:600;">● 已启用</span>'
-                : '<span style="color:var(--text-muted);">○ 未启用</span>');
-
-        var ops = [];
-        if (editOp) ops.push(editOp);
-        if (c.exists) {
-            ops.push(c.enabled
-                ? '<button class="btn-subtle op-toggle" data-fn="' + fnAttr + '" data-en="0">停用</button>'
-                : '<button class="btn-subtle op-toggle" data-fn="' + fnAttr + '" data-en="1">启用</button>');
-        }
+                ? '<button type="button" class="status-pill is-on op-toggle" data-fn="' + fnAttr + '" data-en="0" title="点击停用该配置">● 已启用</button>'
+                : '<button type="button" class="status-pill is-off op-toggle" data-fn="' + fnAttr + '" data-en="1" title="点击启用该配置">○ 未启用</button>');
 
         return '<tr>' +
             '<td class="col-left">' + nameCell + '</td>' +
             '<td class="col-center">' + enableCell + '</td>' +
             '<td class="col-center">' + changeCell + '</td>' +
-            '<td class="col-actions">' + (ops.length ? '<div class="btn-row">' + ops.join('') + '</div>' : '') + '</td>' +
+            '<td class="col-actions">' + (editOp ? '<div class="btn-row">' + editOp + '</div>' : '—') + '</td>' +
             '</tr>';
     }
 
@@ -716,7 +718,7 @@
 
         return '<tr>' +
             '<td class="col-left" style="white-space:nowrap;">' + esc(PLATFORM_META[c.platform] || c.platform) + '</td>' +
-            '<td class="col-left" style="white-space:nowrap;">' + esc(c.account) + '</td>' +
+            '<td class="col-center" style="white-space:nowrap;">' + esc(c.account) + '</td>' +
             '<td class="col-center">' + fmtTime(c.expires_at) + '</td>' +
             '<td class="col-center">' + statusCell + '</td>' +
             '<td class="col-actions">' + opsCell + '</td>' +

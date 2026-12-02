@@ -3,9 +3,6 @@
 {% block content %}
 <style>
     #recording-tasks .rec-time {
-        width: 12rem;
-        min-width: 12rem;
-        max-width: 12rem;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
     }
@@ -14,7 +11,14 @@
     <h2>正在录制</h2>
     <div id="recording-tasks" class="table-scroll">
         {% if recording_tasks %}
-        <table>
+        <table class="table-fixed">
+            <colgroup>
+                <col style="width:24%;">
+                <col style="width:16%;">
+                <col style="width:18%;">
+                <col style="width:22%;">
+                <col style="width:20%;">
+            </colgroup>
             <thead>
                 <tr>
                     <th class="col-left">任务名</th>
@@ -518,7 +522,7 @@
                         [t.name, t.platform, t.url, t.status, t.output_dir]));
                     if (sig !== window._recSig) {
                         window._recSig = sig;
-                        let html = '<table><thead><tr>' +
+                        let html = '<table class="table-fixed"><colgroup><col style="width:24%;"><col style="width:16%;"><col style="width:18%;"><col style="width:22%;"><col style="width:20%;"></colgroup><thead><tr>' +
                             recTh('name', '任务名', 'col-left') + recTh('platform', '直播间', 'col-center') +
                             recTh('status', '状态', 'col-center') +
                             '<th class="col-center">时间</th><th class="col-actions">操作</th></tr></thead><tbody>';

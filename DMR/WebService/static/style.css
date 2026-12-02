@@ -135,14 +135,16 @@ table { width: 100%; border-collapse: collapse; margin-top: 10px; white-space: n
 th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
 th { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; }
 .table-scroll tbody tr:hover { background-color: rgba(255, 255, 255, 0.025); }
+.table-scroll td .btn-row { flex-wrap: nowrap; gap: 6px; }
+.table-fixed { table-layout: fixed; }
+.table-fixed td, .table-fixed th { overflow: hidden; text-overflow: ellipsis; }
+.table-fixed td.col-actions { overflow: visible; }
 .col-left { text-align: left; }
 .col-center { text-align: center; }
 .col-right { text-align: right; }
 .col-right .btn-row { justify-content: flex-end; }
-.col-actions { width: 1%; white-space: nowrap; }
-th.col-actions { text-align: center; }
-td.col-actions { text-align: left; }
-td.col-actions .btn-row { justify-content: flex-start; }
+.col-actions { text-align: center; white-space: nowrap; }
+.col-actions .btn-row { justify-content: center; flex-wrap: nowrap; gap: 6px; }
 .th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; transition: color 0.15s; }
 .th-sort:hover { color: var(--accent-text); }
 
@@ -180,6 +182,13 @@ button:hover { opacity: 0.7; }
 }
 .status-badge.clickable { cursor: pointer; transition: filter 0.15s; }
 .status-badge.clickable:hover { filter: brightness(1.16); }
+
+.status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 5px; font-family: inherit; font-size: 0.82rem; font-weight: 600; line-height: 1.3; border: 1px solid transparent; background: transparent; cursor: pointer; transition: filter 0.15s, background-color 0.15s, border-color 0.15s; }
+.status-pill.is-on { background: rgba(94, 194, 105, 0.14); color: var(--success-color); border-color: rgba(94, 194, 105, 0.36); }
+.status-pill.is-off { background: var(--surface-bg); color: var(--text-muted); border-color: var(--border-color); font-weight: normal; }
+.status-pill.is-global { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); cursor: not-allowed; }
+.status-pill:not(.is-global):hover { filter: brightness(1.16); opacity: 1; }
+.status-pill.is-global:hover { opacity: 1; }
 .status-running { background-color: rgba(94, 194, 105, 0.18); color: var(--success-color); border: 1px solid rgba(94, 194, 105, 0.42); }
 .status-stopped { background-color: var(--surface-bg); color: var(--text-muted); border: 1px solid var(--border-color); }
 .status-replay  { background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
@@ -559,7 +568,10 @@ h2 > span { display: inline-block; }
     .card .table-scroll td.col-right,
     .card .table-scroll td.col-actions { width: auto; text-align: left; }
     .card .table-scroll td.col-right .btn-row,
-    .card .table-scroll td.col-actions .btn-row { justify-content: flex-start; }
+    .card .table-scroll td.col-actions .btn-row,
+    .card .table-scroll td .btn-row { flex-wrap: wrap; justify-content: flex-start; }
+    .card .table-scroll table.table-fixed { table-layout: auto; }
+    .card .table-scroll colgroup { display: none; }
     .card .table-scroll td::before {
         content: attr(data-label);
         position: absolute; left: 0; top: 4px; width: 4.8em;
