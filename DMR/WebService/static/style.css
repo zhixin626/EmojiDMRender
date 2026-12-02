@@ -139,6 +139,10 @@ th { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; }
 .col-center { text-align: center; }
 .col-right { text-align: right; }
 .col-right .btn-row { justify-content: flex-end; }
+.col-actions { width: 1%; white-space: nowrap; }
+th.col-actions { text-align: center; }
+td.col-actions { text-align: left; }
+td.col-actions .btn-row { justify-content: flex-start; }
 .th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; transition: color 0.15s; }
 .th-sort:hover { color: var(--accent-text); }
 
@@ -174,6 +178,8 @@ button:hover { opacity: 0.7; }
     font-size: 0.8em;
     font-weight: 600;
 }
+.status-badge.clickable { cursor: pointer; transition: filter 0.15s; }
+.status-badge.clickable:hover { filter: brightness(1.16); }
 .status-running { background-color: rgba(94, 194, 105, 0.18); color: var(--success-color); border: 1px solid rgba(94, 194, 105, 0.42); }
 .status-stopped { background-color: var(--surface-bg); color: var(--text-muted); border: 1px solid var(--border-color); }
 .status-replay  { background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
@@ -550,8 +556,10 @@ h2 > span { display: inline-block; }
         overflow-wrap: anywhere; word-break: normal;
     }
     .card .table-scroll td.col-center,
-    .card .table-scroll td.col-right { text-align: left; }
-    .card .table-scroll td.col-right .btn-row { justify-content: flex-start; }
+    .card .table-scroll td.col-right,
+    .card .table-scroll td.col-actions { width: auto; text-align: left; }
+    .card .table-scroll td.col-right .btn-row,
+    .card .table-scroll td.col-actions .btn-row { justify-content: flex-start; }
     .card .table-scroll td::before {
         content: attr(data-label);
         position: absolute; left: 0; top: 4px; width: 4.8em;

@@ -19,7 +19,7 @@
                 <th class="col-left">文件名</th>
                 <th class="col-center">启用状态</th>
                 <th class="col-center">变更状态</th>
-                <th class="col-right">操作</th>
+                <th class="col-actions">操作</th>
             </tr>
         </thead>
         <tbody id="config-tbody">
@@ -42,7 +42,7 @@
                 <th class="col-left">账号</th>
                 <th class="col-center">过期时间</th>
                 <th class="col-center">状态</th>
-                <th class="col-right">操作</th>
+                <th class="col-actions">操作</th>
             </tr>
         </thead>
         <tbody id="cookies-tbody">
@@ -513,14 +513,16 @@
             ? '<button class="btn-subtle op-edit" data-fn="' + fnAttr + '">编辑</button>'
             : '';
 
-        // global 全局配置：随当前主题色标识「● 全局启用」(hover 提示必须启用)，无启用/停用开关，只能重启生效
+        // global 全局配置：不加整行底色，保留禁用态「停用」按钮并用包裹元素提示无法停用，只能重启生效
         if (c.is_global) {
-            var gOpsHtml = editOp ? ('<div class="btn-row">' + editOp + '</div>') : '';
-            return '<tr style="background:var(--accent-soft);">' +
+            var gOps = [];
+            if (editOp) gOps.push(editOp);
+            gOps.push('<span title="全局配置必须启用，无法停用" style="display:inline-flex;cursor:not-allowed;"><button class="btn-subtle" disabled style="pointer-events:none;">停用</button></span>');
+            return '<tr>' +
                 '<td class="col-left">' + nameCell + '</td>' +
                 '<td class="col-center"><span title="全局配置必须启用" style="color:var(--accent-text);font-weight:600;">● 全局启用</span></td>' +
                 '<td class="col-center">' + changeCell + '</td>' +
-                '<td class="col-right">' + gOpsHtml + '</td>' +
+                '<td class="col-actions"><div class="btn-row">' + gOps.join('') + '</div></td>' +
                 '</tr>';
         }
 
@@ -542,7 +544,7 @@
             '<td class="col-left">' + nameCell + '</td>' +
             '<td class="col-center">' + enableCell + '</td>' +
             '<td class="col-center">' + changeCell + '</td>' +
-            '<td class="col-right">' + (ops.length ? '<div class="btn-row">' + ops.join('') + '</div>' : '') + '</td>' +
+            '<td class="col-actions">' + (ops.length ? '<div class="btn-row">' + ops.join('') + '</div>' : '') + '</td>' +
             '</tr>';
     }
 
@@ -717,7 +719,7 @@
             '<td class="col-left" style="white-space:nowrap;">' + esc(c.account) + '</td>' +
             '<td class="col-center">' + fmtTime(c.expires_at) + '</td>' +
             '<td class="col-center">' + statusCell + '</td>' +
-            '<td class="col-right">' + opsCell + '</td>' +
+            '<td class="col-actions">' + opsCell + '</td>' +
             '</tr>';
     }
 

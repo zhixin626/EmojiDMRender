@@ -112,13 +112,13 @@
         q = q || {}; let act = '';
         const a = q.active || [];
         if (a.length) {
-            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-left">上传至</th><th class="col-center">进度/信息</th><th class="col-right">操作</th></tr></thead><tbody>';
+            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-left">上传至</th><th class="col-center">进度/信息</th><th class="col-actions">操作</th></tr></thead><tbody>';
             a.forEach(t => {
                 const files = (t.files || []).map(f => `<div>${pathCell(f.path)}</div>`).join('');
                 let info = t.status === 'waiting' ? '<span style="color:var(--text-muted)">等待中...</span>'
                     : (t.progress ? `上传中 ${t.progress}` : '上传中...');
                 act += `<tr><td class="col-left">${escHtml(t.task)}</td><td class="col-left">${files}</td><td class="col-left">${escHtml(t.account)} (${escHtml(t.engine)})</td><td class="col-center">${info}</td>` +
-                       `<td class="col-right"><button class="btn-danger" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
+                       `<td class="col-actions"><button class="btn-danger" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
             });
             act += '</tbody></table>';
         }

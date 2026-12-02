@@ -21,7 +21,7 @@
                     <th class="col-center">直播间</th>
                     <th class="col-center">状态</th>
                     <th class="col-center">时间</th>
-                    <th class="col-right">操作</th>
+                    <th class="col-actions">操作</th>
                 </tr>
             </thead>
             <tbody>
@@ -29,9 +29,9 @@
                 <tr>
                     <td class="col-left">{% if task.output_dir %}<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath({{ task.output_dir | tojson }},"folder")'>{{ task.name }}</a>{% else %}{{ task.name }}{% endif %}</td>
                     <td class="col-center"><a href="{{ task.url }}" target="_blank" class="folder-link" title="打开直播间">{{ task.platform }}</a></td>
-                    <td class="col-center"><span class="status-badge status-{{ 'running' if task.status == 1 else ('replay' if task.status == 2 else ('stopping' if task.status == 3 else 'stopped')) }}">{{ '录制中' if task.status == 1 else ('回放中' if task.status == 2 else ('等待确认下播' if task.status == 3 else '未开播')) }}</span></td>
+                    <td class="col-center"><span class="status-badge clickable status-{{ 'running' if task.status == 1 else ('replay' if task.status == 2 else ('stopping' if task.status == 3 else 'stopped')) }}" onclick="openStatusInfo('{{ task.name }}')" title="点击查看本场录制与处理详情">{{ '录制中' if task.status == 1 else ('回放中' if task.status == 2 else ('等待确认下播' if task.status == 3 else '未开播')) }}</span></td>
                     <td class="rec-time col-center" data-task="{{ task.name }}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
-                    <td class="col-right">
+                    <td class="col-actions">
                         <div class="btn-row">
                         {% if task.status == 1 %}
                         <button onclick="taskCmd('{{ task.name }}','segment')" class="btn-subtle btn-sm">分段</button>
@@ -41,9 +41,8 @@
                         {% elif task.status == 3 %}
                         <button onclick="taskCmd('{{ task.name }}','offline')" class="btn-subtle btn-sm">直接下播</button>
                         {% else %}
-                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-subtle btn-sm">立即检测</button>
+                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-subtle btn-sm" title="立即检测该直播间是否已开播">检测开播</button>
                         {% endif %}
-                        <button onclick="openStatusInfo('{{ task.name }}')" class="btn-subtle btn-sm">详情</button>
                         </div>
                     </td>
                 </tr>
@@ -465,9 +464,8 @@
         } else if (status === 3) {
             html += `<button onclick="taskCmd('${name}','offline')" class="btn-subtle btn-sm">直接下播</button>`;
         } else {
-            html += `<button onclick="checkLiveNow(this,'${name}')" class="btn-subtle btn-sm">立即检测</button>`;
+            html += `<button onclick="checkLiveNow(this,'${name}')" class="btn-subtle btn-sm" title="立即检测该直播间是否已开播">检测开播</button>`;
         }
-        html += `<button onclick="openStatusInfo('${name}')" class="btn-subtle btn-sm">详情</button>`;
         html += '</div>';
         return html;
     }
@@ -523,7 +521,7 @@
                         let html = '<table><thead><tr>' +
                             recTh('name', '任务名', 'col-left') + recTh('platform', '直播间', 'col-center') +
                             recTh('status', '状态', 'col-center') +
-                            '<th class="col-center">时间</th><th class="col-right">操作</th></tr></thead><tbody>';
+                            '<th class="col-center">时间</th><th class="col-actions">操作</th></tr></thead><tbody>';
                         tasks.forEach(task => {
                             const statusClass = task.status === 1 ? 'status-running' : (task.status === 2 ? 'status-replay' : (task.status === 3 ? 'status-stopping' : 'status-stopped'));
                             const statusText = task.status === 1 ? '录制中' : (task.status === 2 ? '回放中' : (task.status === 3 ? '等待确认下播' : '未开播'));
@@ -533,9 +531,9 @@
                             html += `<tr>
                                 <td class="col-left">${nameHtml}</td>
                                 <td class="col-center"><a href="${task.url}" target="_blank" class="folder-link" title="打开直播间">${task.platform}</a></td>
-                                <td class="col-center"><span class="status-badge ${statusClass}">${statusText}</span></td>
+                                <td class="col-center"><span class="status-badge clickable ${statusClass}" onclick='openStatusInfo(${JSON.stringify(task.name)})' title="点击查看本场录制与处理详情">${statusText}</span></td>
                                 <td class="rec-time col-center" data-task="${task.name}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
-                                <td class="col-right">${taskBtnsHTML(task.name, task.status)}</td>
+                                <td class="col-actions">${taskBtnsHTML(task.name, task.status)}</td>
                             </tr>`;
                         });
                         html += '</tbody></table>';
