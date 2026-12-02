@@ -276,79 +276,65 @@ render_args:
     #     填 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf
     emoji_font: Segoe UI Emoji
 
-    # 顶部从右向左滚动弹幕轨道
-    r2l:
-      # 滚动速度（画布像素/秒），240 约等于 8 秒横穿 1920px 横屏
+    # ============ 1. 顶部滚动弹幕 ============
+    danmaku:
+      # 是否渲染普通弹幕
+      enable: true
+      # 滚动速度（画布像素/秒），240 约等于 8 秒横穿 1920px 横屏（推荐 240）
       speed: 240
-      # 滚动弹幕区占屏幕垂直高度的比例（0~1，例如 0.3 表示占屏幕上方 30%）
+      # 滚动弹幕区占屏幕上方垂直高度比例（0~1，推荐 0.3 表示占上方 30%）
       vertical_ratio: 0.3
       # 距离屏幕顶部的边距
       margin_top: 10px
       # 弹幕行与行之间的垂直间距
       vertical_gap: 10px
-      # 同行前后弹幕之间的最小水平安全间距
-      horizontal_gap: 15px
+      # 同行前后弹幕之间的最小水平安全间距（px），过小易显得前后紧贴；推荐 40px（对比详见调优记录）
+      horizontal_gap: 40px
+      # 主字体名或字体文件路径，例如 Microsoft YaHei
+      font: Microsoft YaHei
+      # 字号（像素）；1080p 画布推荐 60（若视频未开启 rescale_to_1080p 且源分辨率较低可适当调小）
+      fontsize: 60
+      # 弹幕整体不透明度（0~1，推荐 0.78）
+      opacity: 0.78
+      # 描边颜色（#RRGGBB）
+      outline_color: '#000000'
+      # 描边粗细
+      outline_size: 1px
+      # VIP 胶囊高亮名单：支持填用户 UID（推荐，改名不失效）或直接填用户昵称（适合抖音/斗鱼快速配置），
+      # 值可写 ~（沿用弹幕色或默认粉框）或 '#RRGGBB'（自定义边框色）；
+      # 小技巧：想找抖音/斗鱼精确 UID，可在录制出的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
+      # 示例：
+      # vip_users:
+      #   '31831236': ~          # 按 UID 匹配
+      #   '房管小明': '#FF6699'  # 按昵称匹配并自定义边框色
+      vip_users: ~
+      # 按关键词正则屏蔽弹幕内容（子串匹配），示例：['^打卡$', '代练']
+      filter_keywords: ~
+      # 按用户名正则整名屏蔽弹幕发送者，示例：['机器人.*']
+      filter_users: ~
 
-      danmaku:
-        # 是否渲染普通弹幕
-        enable: true
-        # 主字体名或字体文件路径，例如 Microsoft YaHei
-        font: Microsoft YaHei
-        # 字号（像素）
-        fontsize: 36
-        # 弹幕整体不透明度（0~1）
-        opacity: 0.8
-        # 描边颜色（#RRGGBB）
-        outline_color: '#000000'
-        # 描边粗细
-        outline_size: 1px
-        # VIP 胶囊高亮名单：支持填用户 UID（推荐，改名不失效）或直接填用户昵称（适合抖音/斗鱼快速配置），
-        # 值可写 ~（沿用弹幕色或默认粉框）或 '#RRGGBB'（自定义边框色）；
-        # 小技巧：想找抖音/斗鱼精确 UID，可在录制出的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
-        # 示例：
-        # vip_users:
-        #   '31831236': ~          # 按 UID 匹配
-        #   '房管小明': '#FF6699'  # 按昵称匹配并自定义边框色
-        vip_users: ~
-        # 按关键词正则屏蔽弹幕内容（子串匹配），示例：['^打卡$', '代练']
-        filter_keywords: ~
-        # 按用户名正则整名屏蔽弹幕发送者，示例：['机器人.*']
-        filter_users: ~
-        # 单条弹幕最大宽度限制；0/~ 不限制，支持 '60char'、'1920px'、'100%'
-        max_width: 0
-
-    # 左侧药丸卡片轨道（目前承载 Super Chat / 醒目留言）
-    slide_left:
-      # 轨道最大宽度（支持百分比或像素，如 18%、13%）
-      width: 18%
-      # 距离屏幕左边距
-      margin_left: 10px
-      # 距离屏幕底边距
+    # ============ 2. 底部侧边卡片（SC / 礼物 / 上舰共用外观，通过各自 side 自由放左或放右） ============
+    cards:
+      # --- 【位置与尺寸（以下 4 项均支持“单值”或“[左侧, 右侧]”写法）】 ---
+      #   - 填单值：左右两侧卡片共用同一尺寸/边距，例如 width: 13%
+      #   - 填 [左侧, 右侧]：分别为左侧与右侧指定不同值（支持百分比与像素混写），
+      #     例如 width: [13%, 260px]、width: [270px, 220px]、margin_x: [10px, 20px]
+      width: 13%
+      margin_x: 10px
       margin_bottom: 10px
-      # 相邻卡片垂直间距
       vertical_gap: 10px
-      # 卡片滑入动画时长（秒）
-      enter_duration: 0.5
-      # 卡片淡出消失时长（秒）
-      exit_duration: 0.5
-      # 下方卡片消失时上方卡片平滑下落的补间时长（秒）
-      reflow_duration: 0.3
-      # 卡片内文字字体与字号
+
+      # --- 【外观与金额配色表（一般保持默认即可）】 ---
       font: Microsoft YaHei
       fontsize: 30
-      # 卡片上半区（用户名区）背景不透明度（0~1）
+      # 卡片上半区（用户名区）与下半区（正文区）背景不透明度（0~1）
       top_opacity: 0.7
-      # 卡片下半区（正文区）背景不透明度（0~1）
       bottom_opacity: 0.3
-      # 卡片圆角半径
       corner_radius: 20px
-      # 卡片外边框线宽与不透明度
       box_border_width: 1px
       box_border_opacity: 0.45
-      # 用户名 / 正文文字描边宽度
       name_border_width: 0px
       content_border_width: 1px
-      # 用户名 / 正文文字颜色
       name_color: '#666666'
       content_color: '#FFFFFF'
       # 按人民币金额分档配置卡片停留秒数（左闭右开 [min, max)，~ 表示无上限）
@@ -366,69 +352,34 @@ render_args:
         - {min_price_cny: 100, max_price_cny: 1000, top_color: '#FFE8F1', bottom_color: '#C65386'}
         - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
 
+      # --- 【三类互动卡片（可自由指定 side: left / right 决定显示在左侧还是右侧）】 ---
       superchat:
-        # 是否渲染 SC
+        # 是否渲染 SC（醒目留言）
         enable: true
+        # 显示位置：left（默认左侧）或 right（可与礼物/上舰共队列）
+        side: left
         # 低于该人民币金额的 SC 不显示（0 表示全部显示）
         min_price_cny: 0
-        # true 时优先采用平台事件自带的 SC 背景色；false 使用上方 price_color_ranges
-        use_event_background_colors: true
-        # true 时优先采用平台事件自带的停留时长；false 使用上方 price_duration_ranges
-        use_event_duration: true
-
-    # 右侧药丸卡片轨道（礼物与会员/上舰共用队列，样式字段含义同 slide_left）
-    slide_right:
-      width: 18%
-      margin_right: 10px
-      margin_bottom: 10px
-      vertical_gap: 10px
-      enter_duration: 0.5
-      exit_duration: 0.5
-      reflow_duration: 0.3
-      font: Microsoft YaHei
-      fontsize: 30
-      top_opacity: 0.7
-      bottom_opacity: 0.3
-      corner_radius: 20px
-      box_border_width: 1px
-      box_border_opacity: 0.45
-      name_border_width: 0px
-      content_border_width: 1px
-      name_color: '#666666'
-      content_color: '#FFFFFF'
-      price_duration_ranges:
-        - {min_price_cny: 0, max_price_cny: 30, seconds: 30}
-        - {min_price_cny: 30, max_price_cny: 50, seconds: 60}
-        - {min_price_cny: 50, max_price_cny: 100, seconds: 120}
-        - {min_price_cny: 100, max_price_cny: ~, seconds: 180}
-      price_color_ranges:
-        - {min_price_cny: 0, max_price_cny: 1, top_color: '#EEF6F8', bottom_color: '#607D8B'}
-        - {min_price_cny: 1, max_price_cny: 10, top_color: '#DBFFFD', bottom_color: '#3E8E95'}
-        - {min_price_cny: 10, max_price_cny: 50, top_color: '#E2F0FF', bottom_color: '#4C78C2'}
-        - {min_price_cny: 50, max_price_cny: 100, top_color: '#EDE7FF', bottom_color: '#7656B5'}
-        - {min_price_cny: 100, max_price_cny: 1000, top_color: '#FFE8F1', bottom_color: '#C65386'}
-        - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
 
       gift:
         # 是否渲染礼物卡片
         enable: true
+        # 显示位置：right（默认右侧）或 left
+        side: right
         # 同用户同礼物连击合并时间窗口（秒）：间隔不超过此值会在同一卡片上累加 ×2、×3…
         combo_window_seconds: 5
-        # 低于该人民币价值的礼物不渲染（如设为 1 可过滤 1 毛钱小花等）
-        min_price_cny: 0
-        # 是否使用平台自带颜色/时长（推荐保持 false 统一按 price_*_ranges 配色）
-        use_event_background_colors: false
-        use_event_duration: false
+        # 低于该人民币价值的礼物不渲染（默认 1 元，可过滤 1 毛钱小花；改为 0 则全部显示）
+        min_price_cny: 1
         # 正文模板，可用 {gift_name} 与 {gift_count_suffix}（连击 >1 时自动为 ' xN'）
         template: '送出 {gift_name}{gift_count_suffix}'
 
       member:
         # 是否渲染上舰/会员卡片
         enable: true
+        # 显示位置：right（默认右侧）或 left
+        side: right
         # 低于该人民币金额的会员事件不显示
         min_price_cny: 0
-        use_event_background_colors: false
-        use_event_duration: false
         # 正文模板，可用 {member_name} 与 {member_count_suffix}
         template: '开通 {member_name}{member_count_suffix}'
 

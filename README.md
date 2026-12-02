@@ -125,9 +125,9 @@ upload_args:
 | `download_args.live.stream_args.advanced_args.stop_wait_time` | 延迟下播判断秒数，防止主播短暂切流断播 |
 | `download_args.live.danmaku_args.advanced_args.event_tail_window` | 分段边界尾缓冲秒数（`global.yml` 默认 `5` 秒） |
 | `render_args.overlay.engine` | `gpu_render`（默认，GPU 彩色）、`cpu_render`（CPU 彩色）或 `ass_render`（传统 ASS） |
-| `render_args.overlay.r2l.speed` | 滚动弹幕基础速度（像素/秒） |
-| `render_args.overlay.slide_right.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
-| `render_args.overlay.slide_right.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |
+| `render_args.overlay.danmaku.speed` | 滚动弹幕基础速度（像素/秒） |
+| `render_args.overlay.cards.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
+| `render_args.overlay.cards.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |
 | `upload_args.bilibili.auto_append_period` | 按 `daily` / `monthly` 自动向历史稿件追加分 P |
 | `upload_args.bilibili.add_to_list` / `season_id` | 投稿后自动加入指定 B站合集 |
 | `common_event_args.auto_merge` | 同场直播结束后先按 `merge_args` 无损合并再上传 |

@@ -342,8 +342,7 @@ class Render():
                     os.makedirs(output_dir, exist_ok=True)
                 layout_keys = {
                     'include_events',
-                    'danmaku', 'gift', 'superchat', 'member',
-                    'r2l', 'slide_left', 'slide_right',
+                    'danmaku', 'cards',
                 }
                 target_args = {
                     key: value for key, value in render_args.items()

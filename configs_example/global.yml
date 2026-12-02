@@ -62,29 +62,31 @@ render_args:
     # 硬件解码：auto（推荐）；无硬解改成 false
     hwaccel: auto
     # 视频编码器：hevc_nvenc / h264_nvenc（N卡），无 N 卡可改 libx264 / libx265
-    vencoder: hevc_nvenc
-    # 目标码率等编码参数（示例：6 Mbps）
-    vencoder_args: [-b:v, 6M]
-    # 音频按时间线重编码对齐（防止网络卡顿造成音画不同步）
-    aencoder: aac
-    aencoder_args: [-b:a, 128K]
+    # 视频编码格式与码率：h264（兼容性最好）或 h265（同画质体积更小，推荐）
+    video_codec: h265
+    video_bitrate: 6M
+    # true = 使用 N 卡硬件编解码；false = 纯 CPU（libx264/libx265）；gpu_render 固定使用 N 卡
+    use_gpu_encode: true
+    # 音频按时间线重编码对齐（aac 320K 接近无损且防止网络卡顿造成音画不同步）
+    audio_mode: aac
+    audio_bitrate: 320K
     # 统一等比缩放补黑边到 1080p 画布（1920x1080 或 1080x1920），强烈建议开启
     rescale_to_1080p: true
     # 画布方向：auto 按源视频自动判定横/竖屏；也可强制 landscape 或 portrait
     rescale_orientation: auto
-    # 自定义彩色 Emoji 字体路径（留空自动查找；也可放字体到 fonts/ 后填写，如 fonts/NotoColorEmoji.ttf）
-    emoji_font: ~
+    # 彩色 Emoji 字体（默认 Segoe UI Emoji；也可放字体到 fonts/ 后填写，如 fonts/NotoColorEmoji.ttf）
+    emoji_font: Segoe UI Emoji
 
-    # 滚动弹幕基础样式（其余样式与左右礼物/SC 面板直接继承 default.yml）
-    r2l:
+    # 滚动弹幕基础样式（其余样式与侧边礼物/SC 卡片直接继承 default.yml）
+    danmaku:
       # 滚动速度（像素/秒，240 约等于 8 秒滚过 1920px 横屏）
       speed: 240
       # 占屏幕上方高度比例（0.3 = 上方 30% 区域）
       vertical_ratio: 0.3
-      danmaku:
-        font: Microsoft YaHei
-        fontsize: 60
-        opacity: 0.78
+      horizontal_gap: 40px
+      font: Microsoft YaHei
+      fontsize: 60
+      opacity: 0.78
 
 # 上传器默认参数
 upload_args:

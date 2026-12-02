@@ -214,24 +214,7 @@ def _select_price_range(price_cny, configured, fallback):
     return parsed[0][3]
 
 
-def _panel_duration(record: dict, event_cfg: dict, track_cfg: dict) -> float:
-    if event_cfg.get("use_event_duration", False):
-        try:
-            event_duration = float(
-                record.get("platform_duration", record.get("duration"))
-            )
-            if math.isfinite(event_duration) and event_duration > 0:
-                return event_duration
-        except (TypeError, ValueError):
-            pass
-    # Compatibility with the former top-level gift/member ``duration``.
-    if event_cfg.get("duration") is not None:
-        try:
-            fixed_duration = float(event_cfg["duration"])
-            if math.isfinite(fixed_duration) and fixed_duration > 0:
-                return fixed_duration
-        except (TypeError, ValueError):
-            pass
+def _panel_duration(record: dict, track_cfg: dict) -> float:
     selected = _select_price_range(
         record.get("price_cny"),
         track_cfg.get("price_duration_ranges"),
@@ -244,7 +227,7 @@ def _panel_duration(record: dict, event_cfg: dict, track_cfg: dict) -> float:
     return max(0.1, seconds if math.isfinite(seconds) else 30.0)
 
 
-def _panel_colors(record: dict, event_cfg: dict, track_cfg: dict) -> tuple[str, str, str, str]:
+def _panel_colors(record: dict, track_cfg: dict) -> tuple[str, str, str, str]:
     selected = _select_price_range(
         record.get("price_cny"),
         track_cfg.get("price_color_ranges"),
@@ -254,14 +237,7 @@ def _panel_colors(record: dict, event_cfg: dict, track_cfg: dict) -> tuple[str, 
     price_bottom = _hex_color(selected.get("bottom_color"), "#607D8B")
     default_name = _hex_color(track_cfg.get("name_color"), "#666666")
     default_content = _hex_color(track_cfg.get("content_color"), "#FFFFFF")
-    if not event_cfg.get("use_event_background_colors", False):
-        return price_top, price_bottom, default_name, default_content
-    return (
-        _hex_color(record.get("background_color"), price_top),
-        _hex_color(record.get("background_bottom_color"), price_bottom),
-        default_name,
-        default_content,
-    )
+    return price_top, price_bottom, default_name, default_content
 
 
 def _event_is_enabled(record: dict, event_cfg: dict) -> bool:
@@ -274,13 +250,33 @@ def _event_is_enabled(record: dict, event_cfg: dict) -> bool:
     return price is not None and price >= minimum
 
 
-def _event_config(config: dict, track_cfg: dict, event_type: str) -> dict:
-    """Read the track-first config while accepting legacy top-level overrides."""
-    result = copy.deepcopy(track_cfg.get(event_type) or {})
-    legacy = config.get(event_type)
-    if isinstance(legacy, dict):
-        result.update(copy.deepcopy(legacy))
-    return result
+def _pick_side(value, side: str):
+    """Return left or right value when given a 2-element [left, right] list/tuple."""
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        return value[0] if side == "left" else value[1]
+    return value
+
+
+def _cards_track_cfg(cards_cfg: dict, side: str) -> dict:
+    """Resolve one side's track config from the unified ``cards`` section."""
+    resolved = {
+        key: value
+        for key, value in cards_cfg.items()
+        if key not in ("superchat", "gift", "member")
+    }
+    for key in ("width", "margin_x", "margin_bottom", "vertical_gap"):
+        if key in resolved:
+            resolved[key] = _pick_side(resolved[key], side)
+    return resolved
+
+
+def _resolve_card_side(event_cfg: dict, default_side: str) -> str:
+    side = str(event_cfg.get("side") or default_side).strip().lower()
+    if side == "left":
+        return TRACK_SLIDE_LEFT
+    if side == "right":
+        return TRACK_SLIDE_RIGHT
+    raise ValueError(f"cards.<类型>.side 仅支持 left / right，当前值: {event_cfg.get('side')!r}")
 
 
 def _panel_width(video_width, value) -> int:
@@ -627,18 +623,29 @@ class LayoutCompiler:
         return locals()
 
     def _build_render_context(self, header) -> dict:
-        r2l_render = self.config.get(TRACK_R2L) or {}
-        slide_left_render = self.config.get(TRACK_SLIDE_LEFT) or {}
-        slide_right_render = self.config.get(TRACK_SLIDE_RIGHT) or {}
-        dan_render = _event_config(self.config, r2l_render, "danmaku")
-        gift_render = _event_config(self.config, slide_right_render, "gift")
-        sc_render = _event_config(self.config, slide_left_render, "superchat")
-        member_render = _event_config(self.config, slide_right_render, "member")
+        dan_render = self.config.get("danmaku") or {}
+        cards_cfg = self.config.get("cards") or {}
+        slide_left_render = _cards_track_cfg(cards_cfg, "left")
+        slide_right_render = _cards_track_cfg(cards_cfg, "right")
+        gift_render = dict(cards_cfg.get("gift") or {})
+        sc_render = dict(cards_cfg.get("superchat") or {})
+        member_render = dict(cards_cfg.get("member") or {})
         event_configs = {
             "danmaku": dan_render,
             "gift": gift_render,
             "superchat": sc_render,
             "member": member_render,
+        }
+        event_tracks = {
+            "danmaku": TRACK_R2L,
+            "superchat": _resolve_card_side(sc_render, "left"),
+            "gift": _resolve_card_side(gift_render, "right"),
+            "member": _resolve_card_side(member_render, "right"),
+        }
+        track_renders = {
+            TRACK_R2L: dan_render,
+            TRACK_SLIDE_LEFT: slide_left_render,
+            TRACK_SLIDE_RIGHT: slide_right_render,
         }
         font = dan_render.get("font", "Microsoft YaHei")
         fontsize = int(dan_render.get("fontsize", 36) or 36)
@@ -673,7 +680,6 @@ class LayoutCompiler:
         vip_map = _build_vip_map(dan_render.get("vip_users"))
         keyword_patterns = _compile_patterns(dan_render.get("filter_keywords"))
         username_patterns = _compile_patterns(dan_render.get("filter_users"))
-        max_length = self._parse_max_length(dan_render.get("max_width"))
         raw_includes = self.config.get("include_events")
         included_events = (
             {str(value) for value in raw_includes}
@@ -686,7 +692,7 @@ class LayoutCompiler:
         stats = context["stats"]
         for record in context["ordered_records"]:
             event_type = record.get("type")
-            event_track = EVENT_TRACKS.get(event_type)
+            event_track = context["event_tracks"].get(event_type)
             if (
                 event_type not in context["included_events"]
                 or event_track is None
@@ -736,11 +742,10 @@ class LayoutCompiler:
                 vip_map=context["vip_map"],
                 keyword_patterns=context["keyword_patterns"],
                 username_patterns=context["username_patterns"],
-                max_length=context["max_length"],
                 text_measurer=context["text_measurer"],
                 emoji_measurer=context["emoji_measurer"],
                 scroll_vertical_gap=_pixels(
-                    context["r2l_render"].get("vertical_gap"), 6.0
+                    context["dan_render"].get("vertical_gap"), 6.0
                 ),
             )
             if prepared is None:
@@ -757,7 +762,7 @@ class LayoutCompiler:
                 width=context["width"],
                 height=context["height"],
                 gift_render=context["gift_render"],
-                slide_right_render=context["slide_right_render"],
+                track_render=context["track_renders"][event_track],
                 emoji_measurer=context["emoji_measurer"],
             )
             context["new_panels"][event_track].extend(panels)
@@ -780,6 +785,7 @@ class LayoutCompiler:
         event_id = self._event_id(
             context["video"], context["events_path"], record["_line"]
         )
+        track_render = context["track_renders"][event_track]
         if event_type == "member":
             panel = self._compile_member(
                 record=record,
@@ -789,7 +795,7 @@ class LayoutCompiler:
                 width=context["width"],
                 height=context["height"],
                 member_render=context["member_render"],
-                slide_right_render=context["slide_right_render"],
+                track_render=track_render,
                 emoji_measurer=context["emoji_measurer"],
             )
         else:
@@ -801,7 +807,7 @@ class LayoutCompiler:
                 width=context["width"],
                 height=context["height"],
                 sc_render=context["sc_render"],
-                slide_left_render=context["slide_left_render"],
+                track_render=track_render,
                 emoji_measurer=context["emoji_measurer"],
             )
         if panel is None:
@@ -823,7 +829,6 @@ class LayoutCompiler:
                 context["width"],
                 context["height"],
                 context["dan_render"],
-                context["r2l_render"],
             ):
                 active_r2l.append(event)
                 state_events.append(event)
@@ -971,7 +976,6 @@ class LayoutCompiler:
         vip_map: dict,
         keyword_patterns: list,
         username_patterns: list,
-        max_length: int | None,
         text_measurer,
         emoji_measurer,
         scroll_vertical_gap: float,
@@ -988,7 +992,6 @@ class LayoutCompiler:
             vip_map=vip_map,
             keyword_patterns=keyword_patterns,
             username_patterns=username_patterns,
-            max_length=max_length,
             text_measurer=text_measurer,
             emoji_measurer=emoji_measurer,
             scroll_vertical_gap=scroll_vertical_gap,
@@ -1004,7 +1007,7 @@ class LayoutCompiler:
         width: int,
         height: int,
         gift_render: dict,
-        slide_right_render: dict,
+        track_render: dict,
         emoji_measurer,
     ) -> list[dict]:
         """Compile all contiguous quantity states for one merged gift."""
@@ -1020,7 +1023,7 @@ class LayoutCompiler:
             state_records.append(state_record)
         if not state_records:
             state_records = [record]
-        final_duration = _panel_duration(record, gift_render, slide_right_render)
+        final_duration = _panel_duration(record, track_render)
         panels = []
         for state_index, state_record in enumerate(state_records):
             state_start = float(state_record["received_at"]) + segment_time_shift
@@ -1051,7 +1054,7 @@ class LayoutCompiler:
                 width,
                 height,
                 gift_render,
-                slide_right_render,
+                track_render,
                 panel_class="gift",
                 record=display_record,
                 emoji_measurer=emoji_measurer,
@@ -1074,10 +1077,10 @@ class LayoutCompiler:
         width: int,
         height: int,
         member_render: dict,
-        slide_right_render: dict,
+        track_render: dict,
         emoji_measurer,
     ) -> dict | None:
-        """Compile one membership panel using the shared slide-right layout."""
+        """Compile one membership panel using the resolved side card layout."""
         display_record = dict(record)
         display_record["member_count_suffix"] = _optional_quantity_suffix(
             record.get("member_count"),
@@ -1095,13 +1098,13 @@ class LayoutCompiler:
             event_id,
             event_track,
             start_at,
-            _panel_duration(record, member_render, slide_right_render),
+            _panel_duration(record, track_render),
             record.get("uname", ""),
             content,
             width,
             height,
             member_render,
-            slide_right_render,
+            track_render,
             panel_class="member",
             record=record,
             emoji_measurer=emoji_measurer,
@@ -1117,21 +1120,21 @@ class LayoutCompiler:
         width: int,
         height: int,
         sc_render: dict,
-        slide_left_render: dict,
+        track_render: dict,
         emoji_measurer,
     ) -> dict | None:
-        """Compile one superchat panel using the slide-left layout."""
+        """Compile one superchat panel using the resolved side card layout."""
         return self._prepare_panel(
             event_id,
             event_track,
             start_at,
-            _panel_duration(record, sc_render, slide_left_render),
+            _panel_duration(record, track_render),
             record.get("uname", ""),
             str(record.get("content", "") or ""),
             width,
             height,
             sc_render,
-            slide_left_render,
+            track_render,
             panel_class="superchat",
             record=record,
             emoji_measurer=emoji_measurer,
@@ -1219,7 +1222,6 @@ class LayoutCompiler:
         vip_map,
         keyword_patterns,
         username_patterns,
-        max_length,
         text_measurer,
         emoji_measurer,
         scroll_vertical_gap,
@@ -1254,7 +1256,6 @@ class LayoutCompiler:
             measure = lambda value: emoji_measurer.measure_line(value, emoticon)[0]
         else:
             measure = text_measurer.measure
-        text = self._truncate(text, max_length, measure, width)
         if not text:
             return None
 
@@ -1308,15 +1309,14 @@ class LayoutCompiler:
         active,
         width,
         height,
-        event_cfg,
-        track_cfg,
+        dan_render,
     ) -> bool:
-        fontsize = int(event_cfg.get("fontsize", 36) or 36)
-        vertical_gap = _pixels(track_cfg.get("vertical_gap"), 6)
-        horizontal_gap = _pixels(track_cfg.get("horizontal_gap"), 60)
-        margin_top = _pixels(track_cfg.get("margin_top"), 20)
+        fontsize = int(dan_render.get("fontsize", 36) or 36)
+        vertical_gap = _pixels(dan_render.get("vertical_gap"), 10)
+        horizontal_gap = _pixels(dan_render.get("horizontal_gap"), 40)
+        margin_top = _pixels(dan_render.get("margin_top"), 10)
         vertical_ratio = float(
-            track_cfg.get("vertical_ratio", 0.4) or 0.4
+            dan_render.get("vertical_ratio", 0.3) or 0.3
         )
         ntracks = max(
             1,
@@ -1326,11 +1326,11 @@ class LayoutCompiler:
             ),
         )
         try:
-            speed = float(track_cfg["speed"])
+            speed = float(dan_render["speed"])
         except (KeyError, TypeError, ValueError):
-            raise ValueError("r2l.speed must be a number (canvas px/s)") from None
+            raise ValueError("danmaku.speed must be a number (canvas px/s)") from None
         if not math.isfinite(speed) or speed <= 0:
-            raise ValueError("r2l.speed must be positive and finite")
+            raise ValueError("danmaku.speed must be positive and finite")
         start_at = float(event["path"][0][0])
         render_width = float(event["bounds"]["width"])
 
@@ -1462,7 +1462,6 @@ class LayoutCompiler:
 
         top_color, bottom_color, name_color, content_color = _panel_colors(
             record,
-            render_cfg,
             track_cfg,
         )
         uname = name_measurer.truncate(str(uname or ""), name_budget, ellipsis="...")
@@ -1602,8 +1601,7 @@ class LayoutCompiler:
         track_cfg,
     ):
         side_left = track == TRACK_SLIDE_LEFT
-        margin_left = max(0.0, _pixels(track_cfg.get("margin_left"), 10))
-        margin_right = max(0.0, _pixels(track_cfg.get("margin_right"), 10))
+        margin_x = max(0.0, _pixels(track_cfg.get("margin_x"), 10))
         margin_bottom = max(
             0.0,
             _pixels(
@@ -1612,25 +1610,13 @@ class LayoutCompiler:
             ),
         )
         anchor_y = max(0.0, min(float(height), height - margin_bottom))
-        # Keep the former SC/Gift converters' timing contract:
-        # duration is the complete lifetime (entry/hold/exit included),
-        # entry, exit and vertical reflow are independently configurable.
         buff = max(
             0.0,
             _pixels(track_cfg.get("vertical_gap"), PANEL_STACK_GAP),
         )
-        enter = max(
-            0.0,
-            _pixels(track_cfg.get("enter_duration"), PANEL_ENTER_DURATION),
-        )
-        exit_duration = max(
-            0.0,
-            _pixels(track_cfg.get("exit_duration"), PANEL_EXIT_DURATION),
-        )
-        push = max(
-            0.0,
-            _pixels(track_cfg.get("reflow_duration"), PANEL_PUSH_DURATION),
-        )
+        enter = PANEL_ENTER_DURATION
+        exit_duration = PANEL_EXIT_DURATION
+        push = PANEL_PUSH_DURATION
 
         all_events = [copy.deepcopy(event) for event in existing]
         for event in all_events:
@@ -1638,17 +1624,17 @@ class LayoutCompiler:
             event.pop("_arrival", None)
             event_width = float(
                 (event.get("bounds") or {}).get("width")
-                or _panel_width(width, track_cfg.get("width", "25%"))
+                or _panel_width(width, track_cfg.get("width", "13%"))
             )
             inside_x = (
-                margin_left
+                margin_x
                 if side_left
-                else float(width) - margin_right - event_width
+                else float(width) - margin_x - event_width
             )
             outside_x = (
-                -(event_width + margin_left)
+                -(event_width + margin_x)
                 if side_left
-                else float(width) + margin_right
+                else float(width) + margin_x
             )
             event.setdefault("visual", {})["motion"] = {
                 "inside_x": float(inside_x),
@@ -1709,17 +1695,17 @@ class LayoutCompiler:
             end_at = start_at + lifetime
             event_width = float(
                 (event.get("bounds") or {}).get("width")
-                or _panel_width(width, track_cfg.get("width", "25%"))
+                or _panel_width(width, track_cfg.get("width", "13%"))
             )
             inside_x = (
-                margin_left
+                margin_x
                 if side_left
-                else float(width) - margin_right - event_width
+                else float(width) - margin_x - event_width
             )
             outside_x = (
-                -(event_width + margin_left)
+                -(event_width + margin_x)
                 if side_left
-                else float(width) + margin_right
+                else float(width) + margin_x
             )
             event.setdefault("visual", {})["motion"] = {
                 "inside_x": float(inside_x),
@@ -1972,51 +1958,6 @@ class LayoutCompiler:
         if header.get("segment_start_time") is None:
             raise ValueError(f"{path} 缺少 segment_start_time")
         return header, records
-
-    @staticmethod
-    def _parse_max_length(raw):
-        if raw in (None, "", False):
-            return None
-        if isinstance(raw, dict):
-            value = raw.get("value")
-            if value is None:
-                return None
-            return str(raw.get("mode", "chars")).lower(), float(value)
-        if isinstance(raw, str):
-            value = raw.strip().lower()
-            if value.endswith("%"):
-                number = float(value[:-1])
-                return None if number <= 0 else ("ratio", number / 100.0)
-            if value.endswith("px"):
-                number = float(value[:-2])
-                return None if number <= 0 else ("pixels", number)
-            if value.endswith("char"):
-                number = float(value[:-4])
-                return None if number <= 0 else ("chars", number)
-            # 兼容旧配置里的裸 0；其他裸数字仍按字符数解释。
-            raw = value
-        value = float(raw)
-        return None if value <= 0 else ("chars", value)
-
-    @staticmethod
-    def _truncate(text: str, spec, measure, screen_width: int) -> str:
-        if not spec:
-            return text
-        mode, value = spec
-        if mode == "chars":
-            limit = int(value)
-            return text if len(text) <= limit else text[:limit]
-        pixel_limit = screen_width * value if mode == "ratio" else value
-        if measure(text) <= pixel_limit:
-            return text
-        low, high = 0, len(text)
-        while low < high:
-            middle = (low + high + 1) // 2
-            if measure(text[:middle]) <= pixel_limit:
-                low = middle
-            else:
-                high = middle - 1
-        return text[:low]
 
 
 class _SafeFormatDict(dict):
