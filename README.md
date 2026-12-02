@@ -51,7 +51,7 @@ py -3.12 -m venv venv
 
 配置按 **`DMR/Config/default.yml` → `configs/global.yml` → `configs/<主播名>.yml`** 三层顺序覆盖。首次运行 `main.py` 会自动从 [configs_example/](configs_example/) 初始化 `configs/` 目录（含默认 `global.yml` 与禁用的 `example.yml`，无需手动复制）。
 
-新建一个任务只需在 `configs/` 下放一个 `<主播名>.yml`（也兼容旧的 `DMR-*.yml` 命名），写上直播间地址与输出目录即可：
+新建一个任务只需在 `configs/` 下放一个 `<主播名>.yml`，写上直播间地址与输出目录即可：
 
 ```yaml
 enable: true
@@ -97,7 +97,7 @@ upload_args:
 | `download_args.live.segment` | 录播自动分段时长（秒，如 `3600` / `7200`） |
 | `download_args.live.stream_args.advanced_args.stop_wait_time` | 延迟下播判断秒数，防止主播短暂切流断播 |
 | `download_args.live.danmaku_args.advanced_args.event_tail_window` | 分段边界尾缓冲秒数（`global.yml` 默认 `5` 秒） |
-| `render_args.overlay.engine` | `gpu_render`（默认，GPU 加速）或 `cpu_render`（CPU） |
+| `render_args.overlay.engine` | `gpu_render`（默认，GPU 彩色）、`cpu_render`（CPU 彩色）或 `assrender`（传统 ASS） |
 | `render_args.overlay.r2l.speed` | 滚动弹幕基础速度（像素/秒） |
 | `render_args.overlay.slide_right.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
 | `render_args.overlay.slide_right.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |
@@ -136,7 +136,11 @@ DMR/
 ├── Downloader/
 │   ├── Stream/          # 视频流录制引擎（ffmpeg / streamgears）
 │   └── Danmaku/         # 弹幕事件记录器与分段 .jsonl 落盘
-├── Render/              # 弹幕排版编译器（LayoutCompiler）与 GPU / CPU 渲染引擎
+├── Render/              # 弹幕渲染模块
+│   ├── core/            # 统一字体回退（FontChain/FontLink/系统扫描）、分辨率、FFmpeg 封装与日志
+│   ├── layout/          # 弹幕排版编译器（LayoutCompiler）与跨段轨道衔接
+│   ├── sprite/          # 贴图工厂（SpriteFactory）、圆角卡片绘制与图集打包
+│   └── engines/         # 渲染后端：gpu_render / cpu_render / assrender / transcode
 ├── Merger/              # 同分辨率分段无损拼接与超长自动切分
 ├── Uploader/            # B站 Web 接口（biliwebapi）与 AcFun 投稿
 ├── Cleaner/             # 延迟移动、删除与移入回收站
@@ -153,7 +157,7 @@ DMR/
 
 除了运行主程序 `main.py`，所有核心环节都可单独调用：
 
-- `render_only.py`：对已有录像与 `.jsonl`/`.ass` 批量离线渲染（支持 `--minutes 3` 快速预览）。
+- `render_only.py`：对已有录像与 `.jsonl`/`.ass` 批量离线渲染（支持 `gpu_render` / `cpu_render` 使用 `--minutes 3` 快速预览）。
 - `render_jsonl_emoji.py`：按跨段状态单文件或批量渲染指定 `.jsonl` + 视频。
 - `merge_only.py`：单独执行分段无损合并。
 - `upload_only.py`：单独将本地成片按任务配置并行分 P 投稿。

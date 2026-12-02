@@ -65,28 +65,15 @@ ENGINES = {
     ),
     "transcode": RenderEngine(".engines.transcode", "Transcoder", "转码", overlay=False),
 }
-ENGINE_ALIASES = {
-    "dmrender": "assrender",
-    "emoji_dmrender": "cpu_render",
-}
-_WARNED_ENGINE_ALIASES: set[str] = set()
-
 DEFAULT_ENGINE = next(iter(ENGINES))
 CPU_ENGINE = "cpu_render"
-EMOJI_ENGINE = CPU_ENGINE
 TRANSCODE_ENGINE = next(name for name, spec in ENGINES.items() if not spec.overlay)
 RERENDER_ENGINE = "gpu_render"
 
 
 def get_engine(name: str) -> RenderEngine:
-    resolved = ENGINE_ALIASES.get(name, name)
-    if resolved != name and name not in _WARNED_ENGINE_ALIASES:
-        _WARNED_ENGINE_ALIASES.add(name)
-        logging.getLogger(__name__).warning(
-            "渲染引擎名 '%s' 已重命名为 '%s'，请及时更新配置。", name, resolved
-        )
     try:
-        return ENGINES[resolved]
+        return ENGINES[name]
     except (KeyError, TypeError):
         raise ValueError(f'未知渲染引擎：{name}；可用：{", ".join(ENGINES)}') from None
 

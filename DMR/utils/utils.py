@@ -84,11 +84,7 @@ class DateTimeDecoder(json.JSONDecoder):
 
 
 def filename_to_taskname(filename: str) -> str:
-    stem = splitext(basename(filename))[0]
-    for prefix in ('DMR-', 'replay-'):
-        if stem.startswith(prefix):
-            return stem[len(prefix):]
-    return stem
+    return splitext(basename(filename))[0]
 
 def match1(text, *patterns):
     if len(patterns) == 1:

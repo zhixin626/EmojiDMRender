@@ -28,7 +28,7 @@ sys.path.append('..')
 sys.path.append('.')
 
 from DMR.Config import Config
-from DMR.Render import get_engine, DEFAULT_ENGINE, EMOJI_ENGINE, TRANSCODE_ENGINE
+from DMR.Render import get_engine, DEFAULT_ENGINE, CPU_ENGINE, TRANSCODE_ENGINE
 from DMR.utils import FFprobe, VideoInfo
 from DMR.utils.prompts import (
     OUTPUT_SUFFIXES,
@@ -216,7 +216,7 @@ def confirm(tasks, source: str, label: str) -> bool:
 
 def selected_engine(options, args):
     if args.emoji:
-        return EMOJI_ENGINE
+        return CPU_ENGINE
     if args.no_emoji:
         return DEFAULT_ENGINE
     return options["engine"]
