@@ -399,9 +399,9 @@ upload_args:
     limit: 3
     # 是否转载：1 自制，2 转载
     copyright: 1
-    # 转载来源（copyright 为 2 时必填）
+    # 转载来源（copyright 为 2 时必填，推荐直接填占位符 '{STREAMER.URL}' 自动替换为直播间地址；自制时留空 ''）
     source: ''
-    # B站投稿分区 tid（如 65 网络游戏、171 电子竞技、172 手游、17 单机游戏）
+    # B站投稿分区 tid（常用：65 网络游戏 / 171 电子竞技 / 172 手机游戏 / 17 单机游戏 / 21 日常 / 138 搞笑 / 239 家居房产）
     tid: 65
     # 视频封面生成参数
     cover:
@@ -437,7 +437,7 @@ upload_args:
     desc: |
       主播：{STREAMER.NAME}
       地址：{STREAMER.URL}
-      录制：https://github.com/zhixin626/EmojiDanmakuRender
+      录制：https://github.com/zhixin626/EmojiDMRender
       ==={p_n}===
       标题：{TITLE}
       开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
@@ -520,7 +520,7 @@ upload_args:
       下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
       时长：{TOTALTIME}
       地址：{STREAMER.URL}
-      录制：https://github.com/zhixin626/EmojiDanmakuRender
+      录制：https://github.com/zhixin626/EmojiDMRender
       礼物：{revenue_summary}
       排名：{top_ranking}
 

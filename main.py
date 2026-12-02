@@ -31,7 +31,7 @@ def _init_default_configs(config_path: str, example_dir: str = 'configs_example'
         display_dir = os.path.relpath(target_dir)
     except ValueError:
         display_dir = target_dir
-    print(f'[EmojiDanmakuRender] 首次运行，已自动从 {example_dir}/ 初始化配置目录 {display_dir}/，请按需编辑其中的配置。')
+    print(f'[EmojiDMRender] 首次运行，已自动从 {example_dir}/ 初始化配置目录 {display_dir}/，请按需编辑其中的配置。')
 
 
 if __name__ == '__main__':
@@ -43,15 +43,15 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     if args.version:
-        print(f'EmojiDanmakuRender {VERSION}.')
-        print('https://github.com/zhixin626/EmojiDanmakuRender')
+        print(f'EmojiDMRender {VERSION}.')
+        print('https://github.com/zhixin626/EmojiDMRender')
         sys.exit(0)
 
     _init_default_configs(args.config)
 
     locked, detail = acquire_instance_lock(args.config)
     if not locked:
-        print(f'[EmojiDanmakuRender] 检测到{detail}，已阻止重复启动。')
+        print(f'[EmojiDMRender] 检测到{detail}，已阻止重复启动。')
         sys.exit(1)
 
     config = Config(args.config)

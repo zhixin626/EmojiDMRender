@@ -4,7 +4,7 @@
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta name="theme-color" content="#1e1e1e">
-        <title>DanmakuRender 5</title>
+        <title>EmojiDMRender</title>
         <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
         <style>
           /* ===== 顶栏：导航项(录制/队列/日志/配置)和电源按钮统一为同尺寸矩形，默认无背景、hover 才显示 =====
@@ -98,7 +98,7 @@
     <body>
         <header>
             <nav>
-                <div class="logo"><span class="logo-full">DanmakuRender 5</span><span class="logo-short">DMR</span></div>
+                <div class="logo"><span class="logo-full">EmojiDMRender</span><span class="logo-short">DMR</span></div>
                 <div class="nav-links">
                     <a href="{{ url_for('record') }}">录制</a>
                     <a href="{{ url_for('process') }}" style="position:relative;">队列<span class="nav-dot" id="dot-failed"></span></a>

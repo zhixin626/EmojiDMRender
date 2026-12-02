@@ -1390,7 +1390,7 @@ class WebApi:
         self.webapp_thread.start()
         display_host = '127.0.0.1' if self.host == '0.0.0.0' else self.host
         url = f'http://{display_host}:{self.port}'
-        self.logger.info(f'DanmakuRender 5 started at {url}')
+        self.logger.info(f'EmojiDMRender started at {url}')
         # 延迟用默认浏览器打开 WebService（等服务起好）；重启的子进程带 DMR_NO_BROWSER 标记，跳过以免重复开标签
         if os.environ.get('DMR_NO_BROWSER') != '1':
             threading.Timer(1.5, lambda: webbrowser.open(url)).start()
