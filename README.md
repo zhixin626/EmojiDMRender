@@ -67,7 +67,7 @@ py -3.12 -m venv venv
 .\venv\Scripts\playwright install chromium
 ```
 
-> **可选**：若封面配置使用 `extract_frame` / `render_on_frame` 自动抽帧（含人脸与睁眼检测），请将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`；若使用 B站投稿或续期，需确保 `tools/biliup.exe` 可用（程序会在首次需要时自动检查提示）。
+> **可选**：若封面配置使用 `extract_frame` / `render_on_image` 自动抽帧（含人脸与睁眼检测），请将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`；若使用 B站投稿或续期，需确保 `tools/biliup.exe` 可用（程序会在首次需要时自动检查提示）。
 
 ---
 

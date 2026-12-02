@@ -407,41 +407,30 @@ upload_args:
     cover:
       # 封面模式：
       #   extract_frame：从视频自动挑选清晰且尽量睁眼的人脸帧
-      #   render_template：用 Pillow 绘制双行标题 + 年份下划线模板封面（需配合 name / year_font）
-      #   render_text：按 texts 数组绘制纯文字封面
-      #   render_on_frame / render_text_on_frame：抽帧（或指定 frame_path）叠加上方文字
-      #   ~（空）：直接使用下方 path 指定的静态图片，生成失败时也回退到 path
+      #   render_template：用 Pillow 绘制双行标题 + 年份下划线纯模板封面（需配合 name / year_font）
+      #   render_on_image：在底图上叠加模板文字（填了 image 就用你的图当底图；留空则自动从视频抽帧）
+      #   ~（空）：直接上传下方 image 指定的成品图片，不做任何加工
       mode: extract_frame
-      # render_on_frame / render_text_on_frame 可指定固定底图路径；~ 则自动从视频抽帧
-      frame_path: ~
-      # 静态兜底封面路径
-      path: ''
-      # 模板封面叠加在抽帧底图上的底图透明度（0~1）
-      frame_opacity: 0.2
-      # 所有文字封面模式的水平对齐：-1 左对齐，0 居中，1 右对齐
-      edge: 0
-      # 主字体：可填字体文件路径、系统字体文件名（如 NotoSansSC-VF.ttf）或已安装字体名；~ 使用系统默认
-      font: ~
-      # 可变字体字重（如 NotoSansSC-VF.ttf 可填 900）；~ 忽略
-      font_weight: ~
-      # 年份字体（同样支持路径/文件名/字体名）；~ 默认 Freestyle Script
-      year_font: ~
-      # 模板第一行大标题（支持 {STREAMER.NAME} 等占位符）
+      # 自定义图片路径（mode 为 ~ 时直接当成品封面；mode 为 render_on_image 时替代抽帧做底图；
+      # 其他动态模式生成失败时也会回退使用此图）；~ 表示不指定
+      image: ~
+      # 封面宽高比（B站推荐 16/9，AcFun 推荐 16/10）
+      ratio: 16/9
+      # --- 抽帧与底图参数（extract_frame / render_on_image 生效） ---
+      sample_count: 10
+      image_opacity: 0.2
+      # --- 模板文字参数（render_template / render_on_image 生效） ---
       name: '{STREAMER.NAME}'
-      # 模板第一行字体颜色
       name_color: '#FFFFFF'
-      # 模板第二行日期格式（使用开播时间 stime）
       time_template: '{stime.month}月{stime.day}日'
       # 可选覆盖年份文字，默认使用 {stime.year}
       # year: '{stime.year}'
-      # render_text / render_text_on_frame 使用的文字列表与对应颜色列表
-      # texts: ['第一行', 'vs', '第三行']
-      # colors: ['#FFFFFF', '#FF99FF', '#FFFFFF']
-      # transparent: false  # 仅 render_text 使用；true 时输出透明背景 PNG
-      # 封面宽高比（默认 16/9）
-      ratio: 16/9
-      # 自动抽帧时的候选抽样帧数
-      sample_count: 10
+      # 水平对齐：-1 左对齐，0 居中，1 右对齐
+      edge: 0
+      # 主字体：可填字体文件路径、系统字体文件名或已安装字体名；~ 使用系统默认
+      font: ~
+      # 年份字体（同样支持路径/文件名/字体名）；~ 默认 Freestyle Script
+      year_font: ~
     # 稿件标题模板，常用占位符：{STREAMER.NAME} / {TITLE} / {STIME.*} / {ETIME.*} / {CTIME.*}
     title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     # 稿件简介模板（开启弹幕统计时可用 {revenue_summary} / {top_ranking}）
@@ -499,18 +488,16 @@ upload_args:
     # AcFun 封面配置（字段含义同 B站 cover）
     cover:
       mode: extract_frame
-      frame_path: ~
-      path: ''
-      frame_opacity: 0.2
-      edge: 0
-      font: ~
-      font_weight: ~
-      year_font: ~
+      image: ~
+      ratio: 16/10
+      sample_count: 10
+      image_opacity: 0.2
       name: '{STREAMER.NAME}'
       name_color: '#FFFFFF'
       time_template: '{stime.month}月{stime.day}日'
-      ratio: 16/9
-      sample_count: 10
+      edge: 0
+      font: ~
+      year_font: ~
     # 标签列表（例如 ['直播回放', '游戏']）
     tag: []
     # 动态内容

@@ -124,33 +124,6 @@ def _resolve_font_path(kind):
     return None
 
 
-def _apply_font_weight(font, font_weight):
-    if font_weight is None:
-        return font
-    try:
-        axes = font.get_variation_axes()
-    except Exception:
-        axes = None
-    if not axes:
-        return font
-    values = []
-    for idx, axis in enumerate(axes):
-        name = axis.get("name", "")
-        if isinstance(name, bytes):
-            name = name.decode("utf-8", errors="ignore")
-        if name.lower() == "weight" or idx == 0:
-            lo = axis.get("minimum", font_weight)
-            hi = axis.get("maximum", font_weight)
-            values.append(max(lo, min(hi, float(font_weight))))
-        else:
-            values.append(axis.get("default", 0))
-    try:
-        font.set_variation_by_axes(values)
-    except Exception as exc:
-        logger.debug("设置可变字重失败: %s", exc)
-    return font
-
-
 @lru_cache(maxsize=32)
 def _resolve_custom_font(font_spec):
     spec = str(font_spec or "").strip()
@@ -174,16 +147,13 @@ def _resolve_custom_font(font_spec):
     return None
 
 
-def _load_font(kind, size, font_path=None, font_weight=None):
+def _load_font(kind, size, font_path=None):
     size = max(1, int(round(size)))
     path = _resolve_custom_font(font_path) if font_path else None
     if not path:
         path = _resolve_font_path(kind)
     if path:
-        font = ImageFont.truetype(path, size=size)
-        if kind == "primary":
-            font = _apply_font_weight(font, font_weight)
-        return font
+        return ImageFont.truetype(path, size=size)
     return ImageFont.load_default(size=size)
 
 
@@ -204,13 +174,12 @@ def _aligned_left_x(width, edge, left_bound, center_x, right_bound):
     return center_x - width / 2.0
 
 
-def _create_canvas(image_path, frame_opacity, transparent=False):
-    base_color = (0, 0, 0, 0) if transparent else (0, 0, 0, 255)
-    canvas = Image.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), base_color)
+def _create_canvas(image_path, image_opacity):
+    canvas = Image.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (0, 0, 0, 255))
     if not image_path:
         return canvas
 
-    opacity = float(frame_opacity)
+    opacity = float(image_opacity)
     if opacity <= 0:
         return canvas
 
@@ -228,72 +197,6 @@ def _create_canvas(image_path, frame_opacity, transparent=False):
     paste_x = (CANVAS_WIDTH - resized.width) // 2
     layer.paste(resized, (paste_x, 0))
     return Image.alpha_composite(canvas, layer)
-
-
-def _measure_stacked_lines(items, edge, font_path=None, font_weight=None):
-    """按相对字号在基准字号下测量多行，再在最终字号下重新精确排版。"""
-    base_items = []
-    unit_ref_h = 0.0
-    for text, color, rel_scale in items:
-        font = _load_font("primary", BASE_FONT_SIZE * rel_scale, font_path=font_path, font_weight=font_weight)
-        _, w, h = _measure_text(text, font)
-        base_items.append((text, color, rel_scale, w, h))
-        if rel_scale == 1.0 and h > 0:
-            unit_ref_h = h
-
-    if unit_ref_h <= 0:
-        _, _, unit_ref_h = _measure_text(
-            "直播回放",
-            _load_font("primary", BASE_FONT_SIZE, font_path=font_path, font_weight=font_weight),
-        )
-        if unit_ref_h <= 0:
-            unit_ref_h = float(BASE_FONT_SIZE)
-
-    base_buff = LINE_BUFF_RATIO * unit_ref_h
-    group_w = max((w for _, _, _, w, _ in base_items), default=0.0)
-    non_empty_heights = [h for _, _, _, _, h in base_items if h > 0]
-    if non_empty_heights:
-        group_h = sum(non_empty_heights) + base_buff * max(0, len(non_empty_heights) - 1)
-    else:
-        group_h = 0.0
-
-    if group_w <= 0 or group_h <= 0:
-        return [], 0.0, 0.0
-
-    fit_scale = min(MAX_CONTENT_WIDTH / group_w, MAX_CONTENT_HEIGHT / group_h)
-    final_buff = base_buff * fit_scale
-
-    # 使用最终字号重新构建字体并获取 tight bbox，确保绘制锐利且尺寸准确
-    placed = []
-    cur_y = 0.0
-    max_w = 0.0
-    for text, color, rel_scale, _, _ in base_items:
-        font = _load_font(
-            "primary",
-            BASE_FONT_SIZE * rel_scale * fit_scale,
-            font_path=font_path,
-            font_weight=font_weight,
-        )
-        bbox, w, h = _measure_text(text, font)
-        placed.append({
-            "text": text,
-            "color": _parse_color(color),
-            "font": font,
-            "bbox": bbox,
-            "w": w,
-            "h": h,
-            "x": 0.0,
-            "y": cur_y,
-        })
-        if w > max_w:
-            max_w = w
-        if h > 0:
-            cur_y += h + final_buff
-
-    total_h = max(0.0, cur_y - final_buff) if non_empty_heights else 0.0
-    for item in placed:
-        item["x"] = _aligned_left_x(item["w"], edge, 0.0, max_w / 2.0, max_w)
-    return placed, max_w, total_h
 
 
 def _draw_text_item(draw, item):
@@ -347,7 +250,6 @@ def _fit_single_line(
     target_h,
     max_w=MAX_CONTENT_WIDTH,
     font_path=None,
-    font_weight=None,
 ):
     """按固定目标高度排版单行文字，仅在超过 max_w 时独立等比缩窄。"""
     rgba = _parse_color(color)
@@ -363,9 +265,7 @@ def _fit_single_line(
             "y": 0.0,
         }
 
-    base_font = _load_font(
-        "primary", BASE_FONT_SIZE, font_path=font_path, font_weight=font_weight
-    )
+    base_font = _load_font("primary", BASE_FONT_SIZE, font_path=font_path)
     _, w0, h0 = _measure_text(text, base_font)
     if w0 <= 0 or h0 <= 0:
         return {
@@ -387,7 +287,6 @@ def _fit_single_line(
         "primary",
         BASE_FONT_SIZE * scale,
         font_path=font_path,
-        font_weight=font_weight,
     )
     bbox, w, h = _measure_text(text, final_font)
     return {
@@ -417,16 +316,15 @@ def render_template_cover(
     year,
     output_dir,
     image_path=None,
-    frame_opacity=0.2,
+    image_opacity=0.2,
     output_filename=None,
     edge=0,
     font_path=None,
-    font_weight=None,
     year_font_path=None,
 ):
     """使用 Pillow 渲染主播名 + 日期 + 年份模板封面（固定基准字号 + 单行限宽）。"""
     edge = _edge_value(edge)
-    canvas = _create_canvas(image_path, frame_opacity, transparent=False)
+    canvas = _create_canvas(image_path, image_opacity)
 
     year_str = str(year)
     year_font = _load_font("year", YEAR_FONT_SIZE, font_path=year_font_path)
@@ -436,15 +334,15 @@ def render_template_cover(
     time_max_w = MAX_CONTENT_WIDTH - (year_w + YEAR_NEXT_TO_BUFF if year_w > 0 and year_h > 0 else 0.0)
     name_item = _fit_single_line(
         str(name), color, TEMPLATE_NAME_HEIGHT,
-        max_w=MAX_CONTENT_WIDTH, font_path=font_path, font_weight=font_weight,
+        max_w=MAX_CONTENT_WIDTH, font_path=font_path,
     )
     time_item = _fit_single_line(
         str(time), "#FFFFFF", TEMPLATE_TIME_HEIGHT,
-        max_w=max(200.0, time_max_w), font_path=font_path, font_weight=font_weight,
+        max_w=max(200.0, time_max_w), font_path=font_path,
     )
     replay_item = _fit_single_line(
         "直播回放", "#FFFFFF", TEMPLATE_REPLAY_HEIGHT,
-        max_w=MAX_CONTENT_WIDTH, font_path=font_path, font_weight=font_weight,
+        max_w=MAX_CONTENT_WIDTH, font_path=font_path,
     )
 
     placed = [name_item, time_item, replay_item]
@@ -511,55 +409,6 @@ def render_template_cover(
         )
         draw = ImageDraw.Draw(canvas)
 
-    for item in placed:
-        _draw_text_item(draw, item)
-
-    return _save_image(canvas, output_dir, output_filename)
-
-
-def render_text_cover(
-    texts,
-    colors,
-    output_dir,
-    image_path=None,
-    frame_opacity=0.2,
-    output_filename=None,
-    edge=0,
-    transparent=False,
-    font_path=None,
-    font_weight=None,
-):
-    """纵向排列一组文字，并缩放到安全区域。"""
-    edge = _edge_value(edge)
-    if isinstance(texts, str):
-        texts = [texts]
-    if isinstance(colors, str):
-        colors = [colors]
-    texts = [str(t) for t in (texts or [])]
-    if not texts:
-        raise ValueError("cover.texts 至少需要一项文字")
-
-    colors = list(colors or ["#FFFFFF"])
-    if len(colors) == 1:
-        colors *= len(texts)
-    if len(colors) != len(texts):
-        raise ValueError("cover.colors 必须只传一个颜色，或与 cover.texts 数量一致")
-
-    canvas = _create_canvas(image_path, frame_opacity, transparent=bool(transparent))
-    items = [(text, col, 1.0) for text, col in zip(texts, colors)]
-    placed, group_w, group_h = _measure_stacked_lines(
-        items, edge, font_path=font_path, font_weight=font_weight
-    )
-    if group_w <= 0 or group_h <= 0:
-        raise ValueError("cover.texts 不能全为空")
-
-    target_left = _aligned_left_x(group_w, edge, SAFE_LEFT, SAFE_CENTER_X, SAFE_RIGHT)
-    target_top = SAFE_CENTER_Y - group_h / 2.0
-    for item in placed:
-        item["x"] += target_left
-        item["y"] += target_top
-
-    draw = ImageDraw.Draw(canvas)
     for item in placed:
         _draw_text_item(draw, item)
 

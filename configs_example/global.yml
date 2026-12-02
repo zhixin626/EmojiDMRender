@@ -103,7 +103,7 @@ upload_args:
     no_reprint: 1
     # 封面默认配置
     cover:
-      # 默认模式（留空可在单任务中单独选择 render_template / extract_frame 等）
+      # 默认模式（留空可在单任务中单独选择 extract_frame / render_template / render_on_image）
       mode: ~
       # 主字体与年份字体留空使用默认，也可填字体路径、系统字体名或文件名
       font: ~

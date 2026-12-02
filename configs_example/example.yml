@@ -89,7 +89,7 @@ upload_args:
     account: b站_主账号
     # B站分区号（如 65 网络游戏、171 电子竞技、172 手游、17 单机游戏）
     tid: 65
-    # 封面设置（可选模式：render_template / extract_frame / render_text / render_on_frame / render_text_on_frame）
+    # 封面设置（可选模式：extract_frame / render_template / render_on_image / ~）
     cover:
       mode: render_template
       name: '{STREAMER.NAME}'
