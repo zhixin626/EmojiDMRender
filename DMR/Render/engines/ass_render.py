@@ -14,7 +14,7 @@ from os.path import exists
 from DMR.utils import *
 from ..core.base import BaseRender
 from ..core.ffmpeg import RawFFmpegRender
-from ..core.geometry import path_to_ass, pill_text_offset, rounded_rect_path
+from ..core.geometry import path_to_ass, rounded_rect_path
 from ..core.resolution import resolve_render_canvas
 
 SLIDE_BACKGROUND_LAYER = 0
@@ -133,10 +133,7 @@ def _dialogue(t0, t1, layer, tags, body, style="Default") -> str:
     )
 
 
-def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
-    mode = event.get("mode", "ass")
-    if mode == "raster" and not include_raster_text:
-        return []
+def _line_dialogues(event: dict) -> list[str]:
     visual = event.get("visual") or {}
     text = visual.get("text", event.get("text", ""))
     style = visual.get("style") or event.get("style") or {}
@@ -165,7 +162,6 @@ def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
         if t1 <= t0:
             continue
         if pill:
-            pad = float(pill.get("padding", pill.get("pad", 0)) or 0)
             border = float(pill.get("border", 2) or 2)
             pill_color = _bgr(pill.get("color", "#FFC0CB"), "FFC0CB")
             pill_path = path_to_ass(
@@ -179,7 +175,8 @@ def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
             result.append(
                 _dialogue(t0, t1, R2L_BACKGROUND_LAYER, tags, pill_path)
             )
-            text_offset_x, text_offset_y = pill_text_offset(height, pad)
+            text_offset_x = float(pill["text_x"])
+            text_offset_y = float(pill["text_y"])
         else:
             text_offset_x = 0.0
             text_offset_y = 0.0
@@ -258,7 +255,6 @@ def render_plan_to_ass(
     plan: dict | str,
     output_path: str,
     *,
-    include_raster_text: bool = False,
     width: int = 1920,
     height: int = 1080,
 ) -> str:
@@ -301,10 +297,9 @@ def render_plan_to_ass(
     for event in plan.get("events") or []:
         visual = event.get("visual") or {}
         if visual.get("type", "line") == "panel":
-            if event.get("mode", "ass") == "ass":
-                dialogues.extend(_panel_dialogues(event))
+            dialogues.extend(_panel_dialogues(event))
         else:
-            dialogues.extend(_line_dialogues(event, include_raster_text))
+            dialogues.extend(_line_dialogues(event))
 
     os.makedirs(os.path.dirname(os.path.abspath(output_path)) or ".", exist_ok=True)
     with open(output_path, "w", encoding="utf-8", newline="\n") as fp:
@@ -463,7 +458,6 @@ class AssRender(BaseRender):
             render_plan_to_ass(
                 render_plan,
                 temp_ass,
-                include_raster_text=True,
                 width=canvas_resolution[0],
                 height=canvas_resolution[1],
             )

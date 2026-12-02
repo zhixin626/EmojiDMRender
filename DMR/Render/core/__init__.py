@@ -7,7 +7,6 @@ from .geometry import (
     corner_radii,
     path_to_ass,
     pill_box,
-    pill_text_offset,
     rounded_rect_path,
     sample_path_points,
 )
@@ -67,7 +66,6 @@ __all__ = [
     "note_issue",
     "path_to_ass",
     "pill_box",
-    "pill_text_offset",
     "resolve_emoji_font",
     "resolve_font",
     "resolve_layout_engine",

@@ -31,7 +31,6 @@ class RenderEngine:
     label: str
     overlay: bool = True
     raster: bool = False
-    panel_raster: bool = False
     # Can re-encode a video without danmaku (render_one(without_danmaku=True)),
     # producing the same stream format as its danmaku renders.
     plain: bool = False
@@ -51,7 +50,6 @@ ENGINES = {
         "CpuRender",
         "CPU 彩色弹幕渲染",
         raster=True,
-        panel_raster=True,
         plain=True,
     ),
     "gpu_render": RenderEngine(
@@ -59,7 +57,6 @@ ENGINES = {
         "GpuRender",
         "GPU 彩色弹幕渲染",
         raster=True,
-        panel_raster=True,
         plain=True,
         fallback="cpu_render",
     ),
@@ -439,7 +436,8 @@ class Render():
                 self.logger.warning(
                     "%s失败，回退到 %s: %s", mode, engine.fallback, info
                 )
-                if layout_result is not None:
+                fallback_spec = get_engine(engine.fallback)
+                if layout_result is not None and fallback_spec.raster != engine.raster:
                     original_layout = layout_result
                     layout_result = self._compile_layout(task, engine.fallback)
                     original_layout.cleanup()
@@ -447,7 +445,7 @@ class Render():
                     render_kwargs["canvas_resolution"] = (
                         layout_result.next_state.canvas_resolution
                     )
-                fallback = get_engine(engine.fallback).load()(**target_args)
+                fallback = fallback_spec.load()(**target_args)
                 self._render_class[task["uuid"]] = fallback
                 try:
                     fallback_status, fallback_info = fallback.render_one(

@@ -35,12 +35,6 @@ def pill_box(content_width: float, content_height: float, padding: float) -> Pil
     )
 
 
-def pill_text_offset(height: float, padding: float) -> tuple[float, float]:
-    """Return (text_x, text_y) inside a stadium pill of known outer height."""
-    pad = max(0.0, float(padding or 0.0))
-    return max(1.0, float(height)) / 2.0, pad
-
-
 def corner_radii(
     width: float, height: float, radius: float, shape: str = "round"
 ) -> tuple[float, float, float, float]:

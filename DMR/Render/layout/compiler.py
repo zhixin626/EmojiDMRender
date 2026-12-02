@@ -624,9 +624,6 @@ class LayoutCompiler:
                 else segment_start
             )
         ]
-        for event in state_events:
-            if (event.get("visual") or {}).get("type") == "panel":
-                event["mode"] = "raster" if self.engine_spec.panel_raster else "ass"
         return locals()
 
     def _build_render_context(self, header) -> dict:
@@ -1283,6 +1280,8 @@ class LayoutCompiler:
             box = pill_box(content_width, content_height, pill["padding"])
             outer_width = box.width
             line_height = max(line_height, box.height)
+            pill["text_x"] = box.text_x
+            pill["text_y"] = box.text_y
         visual = {
             "type": "line",
             "text": text,
@@ -1307,7 +1306,6 @@ class LayoutCompiler:
         return {
             "id": event_id,
             "track": TRACK_R2L,
-            "mode": "raster" if is_raster else "ass",
             "bounds": {"width": outer_width, "height": line_height},
             "path": [[float(start_at), 0.0, 0.0]],
             "visual": visual,
@@ -1423,7 +1421,7 @@ class LayoutCompiler:
             if isinstance(fallback_fonts, (list, tuple))
             else fallback_fonts
         )
-        if self.engine_spec.panel_raster:
+        if self.engine_spec.raster:
             pack = emoji_measurer.pack if emoji_measurer is not None else {}
             emoji_font = self.engine_config.get("emoji_font")
             layout_engine = self.engine_config.get("layout_engine")
@@ -1470,7 +1468,7 @@ class LayoutCompiler:
             return None
         lines = measurer.wrap(content, text_budget) or [""]
         line_height = fontsize
-        if self.engine_spec.panel_raster:
+        if self.engine_spec.raster:
             line_height = max(measurer.height(line, text_budget) for line in lines)
         bottom_height = len(lines) * line_height + padding_top + padding_bottom
         total_height = top_height + bottom_height
@@ -1491,7 +1489,7 @@ class LayoutCompiler:
         top_opacity = float(panel_setting("top_opacity", 0.7) or 0.7)
         bottom_opacity = float(panel_setting("bottom_opacity", 0.3) or 0.3)
         name_opacity = content_opacity = 1.0
-        if self.engine_spec.panel_raster:
+        if self.engine_spec.raster:
             top_height = max(
                 top_height,
                 name_measurer.height(uname) + 10,
@@ -1592,7 +1590,7 @@ class LayoutCompiler:
             "class": panel_class,
             "nodes": nodes,
         }
-        if self.engine_spec.panel_raster:
+        if self.engine_spec.raster:
             for node in nodes:
                 if node["type"] != "text":
                     continue
@@ -1605,7 +1603,6 @@ class LayoutCompiler:
         return {
             "id": event_id,
             "track": track,
-            "mode": "raster" if self.engine_spec.panel_raster else "ass",
             "bounds": {"width": box_width, "height": total_height},
             "path": [[float(start_at), 0.0, 0.0]],
             "visual": visual,

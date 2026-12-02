@@ -2,7 +2,6 @@ from .compiler import LayoutCompileResult, LayoutCompiler
 from .models import (
     EVENT_TRACKS,
     LAYOUT_STATE_SCHEMA_VERSION,
-    PanelNode,
     RENDER_PLAN_SCHEMA_VERSION,
     RenderEvent,
     RenderPlan,
@@ -22,7 +21,6 @@ __all__ = [
     "LayoutCompiler",
     "LayoutState",
     "LayoutTrackManager",
-    "PanelNode",
     "RENDER_PLAN_SCHEMA_VERSION",
     "RenderEvent",
     "RenderPlan",
