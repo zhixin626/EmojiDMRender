@@ -99,7 +99,7 @@
     <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
         <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;display:flex;align-items:center;justify-content:space-between;gap:10px;">
             <div>编辑配置 - <span id="edit-title" style="color:#6f9"></span></div>
-            <button onclick="openUploadHelper('zones')" style="font-size:0.82rem;">投稿速查（分区 / 合集 / 占位符）</button>
+            <button class="btn-subtle" onclick="openUploadHelper('zones')" style="font-size:0.82rem;">投稿速查（分区 / 合集 / 占位符）</button>
         </div>
         <textarea id="edit-body" spellcheck="false" style="margin:0;padding:10px 14px;flex:1;min-height:400px;background:#141414;color:#ddd;border:none;outline:none;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;resize:vertical;"></textarea>
         <div id="edit-error" style="display:none;color:#e05555;padding:0 14px 8px;font-size:0.85rem;white-space:pre-wrap;"></div>
@@ -110,46 +110,207 @@
     </div>
 </div>
 
+<style>
+    #helper-dialog {
+        height: min(640px, 84vh);
+        width: 820px;
+        max-width: 94vw;
+        background: #1b1b1b;
+        border: 1px solid #363636;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    #helper-overlay button {
+        background: #262626;
+        color: #dcdcdc;
+        border: 1px solid #383838;
+        font-weight: normal;
+        padding: 5px 12px;
+        border-radius: 6px;
+        font-size: 0.84rem;
+        line-height: 1.35;
+        transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    }
+    #helper-overlay button:hover {
+        background: #333;
+        border-color: #555;
+        color: #fff;
+        opacity: 1;
+    }
+    #helper-overlay .helper-tab {
+        color: #aaa;
+        font-weight: 500;
+    }
+    #helper-overlay .helper-tab.active {
+        background: #3a3a3a;
+        color: #fff;
+        border-color: #666;
+        font-weight: 600;
+    }
+    #helper-overlay input,
+    #helper-overlay select {
+        background: #141414;
+        border: 1px solid #363636;
+        color: #e0e0e0;
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-family: inherit;
+        font-size: 0.85rem;
+        width: auto;
+    }
+    #helper-overlay input:focus,
+    #helper-overlay select:focus {
+        outline: none;
+        border-color: #666;
+    }
+    .helper-pane {
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow: hidden;
+        flex: 1;
+        min-height: 0;
+    }
+    .helper-scroll {
+        overflow-y: auto;
+        flex: 1;
+        min-height: 0;
+    }
+    .helper-group {
+        border: 1px solid #2c2c2c;
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: #151515;
+    }
+    .helper-group-title {
+        font-weight: 600;
+        color: #ccc;
+        margin-bottom: 8px;
+        font-size: 0.86rem;
+    }
+    .helper-group-title span {
+        color: #777;
+        font-weight: normal;
+        margin-left: 6px;
+        font-size: 0.8rem;
+    }
+    #helper-overlay .helper-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 9px;
+        font-size: 0.82rem;
+        border-radius: 5px;
+        background: #222;
+        border-color: #333;
+        color: #ddd;
+    }
+    .helper-chip-id {
+        color: #888;
+        font-family: Consolas, monospace;
+        font-size: 0.78rem;
+    }
+    #helper-overlay .helper-chip:hover .helper-chip-id {
+        color: #bbb;
+    }
+    #helper-overlay .helper-season-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        text-align: left;
+        padding: 8px 12px;
+        width: 100%;
+        background: #1c1c1c;
+        border-color: #2e2e2e;
+        color: #ddd;
+    }
+    #helper-overlay .helper-season-row:hover {
+        background: #282828;
+        border-color: #4a4a4a;
+    }
+    .helper-season-id {
+        font-family: Consolas, monospace;
+        font-size: 0.82rem;
+        color: #b8b8b8;
+        background: #141414;
+        border: 1px solid #2e2e2e;
+        padding: 2px 8px;
+        border-radius: 4px;
+        flex-shrink: 0;
+    }
+    #helper-pane-placeholders table {
+        margin-top: 0;
+        white-space: normal;
+    }
+    #helper-pane-placeholders th {
+        color: #999;
+        font-weight: 600;
+        font-size: 0.82rem;
+        padding: 8px 10px;
+        border-bottom: 1px solid #2e2e2e;
+    }
+    #helper-pane-placeholders td {
+        color: #ccc;
+        font-size: 0.84rem;
+        padding: 7px 10px;
+        border-bottom: 1px solid #262626;
+    }
+    #helper-overlay .helper-code-btn {
+        font-family: Consolas, monospace;
+        font-size: 0.82rem;
+        padding: 3px 8px;
+        color: #e2e2e2;
+        background: #222;
+        border-color: #363636;
+        white-space: nowrap;
+    }
+</style>
+
 <div id="helper-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:1100;align-items:center;justify-content:center;" onclick="if(event.target===this)closeUploadHelper()">
-    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
-        <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-weight:bold;">投稿速查</span>
-                <button id="helper-tab-zones" onclick="switchHelperTab('zones')">B站分区 tid</button>
-                <button id="helper-tab-seasons" onclick="switchHelperTab('seasons')">B站合集 season_id</button>
-                <button id="helper-tab-placeholders" onclick="switchHelperTab('placeholders')">常用占位符</button>
+    <div id="helper-dialog">
+        <div style="padding:10px 14px;border-bottom:1px solid #2e2e2e;color:#ddd;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <button id="helper-tab-zones" class="helper-tab" onclick="switchHelperTab('zones')">B站分区 tid</button>
+                <button id="helper-tab-seasons" class="helper-tab" onclick="switchHelperTab('seasons')">B站合集 season_id</button>
+                <button id="helper-tab-placeholders" class="helper-tab" onclick="switchHelperTab('placeholders')">常用占位符</button>
             </div>
-            <span id="helper-copy-tip" style="color:#6f9;font-size:0.82rem;">点击任意编号或占位符即可复制</span>
+            <span id="helper-copy-tip" style="color:#888;font-size:0.82rem;">点击任意编号或占位符即可复制</span>
         </div>
 
-        <div id="helper-pane-zones" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;overflow:hidden;flex:1;">
+        <div id="helper-pane-zones" class="helper-pane">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <input id="zones-search" placeholder="搜索分区名 / 编号 / 关键词，如 单机、搞笑、日常、172" style="flex:1;min-width:220px;" oninput="renderZones()">
                 <button onclick="loadZones(true)">刷新分区</button>
             </div>
-            <div id="zones-status" style="color:#999;font-size:0.85rem;"></div>
-            <div id="zones-list" style="overflow:auto;flex:1;display:flex;flex-direction:column;gap:10px;"></div>
+            <div id="zones-status" style="color:#888;font-size:0.82rem;"></div>
+            <div id="zones-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:10px;"></div>
         </div>
 
-        <div id="helper-pane-seasons" style="padding:12px 14px;display:none;flex-direction:column;gap:10px;overflow:hidden;flex:1;">
+        <div id="helper-pane-seasons" class="helper-pane" style="display:none;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <select id="seasons-account" onchange="loadSeasons()" style="min-width:160px;"></select>
                 <input id="seasons-search" placeholder="搜索合集名称或 ID" style="flex:1;min-width:180px;" oninput="renderSeasons()">
                 <button onclick="loadSeasons()">刷新合集</button>
             </div>
-            <div id="seasons-status" style="color:#999;font-size:0.85rem;"></div>
-            <div id="seasons-list" style="overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px;"></div>
+            <div id="seasons-status" style="color:#888;font-size:0.82rem;"></div>
+            <div id="seasons-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
 
-        <div id="helper-pane-placeholders" style="padding:12px 14px;display:none;flex-direction:column;gap:8px;overflow:auto;flex:1;">
-            <div style="color:#999;font-size:0.85rem;">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板，点击左侧占位符即可复制：</div>
-            <table>
-                <thead><tr><th>占位符</th><th>含义与示例</th></tr></thead>
-                <tbody id="placeholders-tbody"></tbody>
-            </table>
+        <div id="helper-pane-placeholders" class="helper-pane" style="display:none;">
+            <div style="color:#888;font-size:0.82rem;">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板，点击左侧占位符即可复制：</div>
+            <div class="helper-scroll">
+                <table>
+                    <thead><tr><th>占位符</th><th>含义与示例</th></tr></thead>
+                    <tbody id="placeholders-tbody"></tbody>
+                </table>
+            </div>
         </div>
 
-        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:flex-end;">
+        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #2e2e2e;display:flex;justify-content:flex-end;">
             <button onclick="closeUploadHelper()">关闭</button>
         </div>
     </div>
@@ -671,7 +832,7 @@
         function showTip(ok) {
             var tip = document.getElementById('helper-copy-tip');
             tip.textContent = ok ? ('已复制：' + text) : ('复制失败，请手动选中：' + text);
-            tip.style.color = ok ? '#6f9' : '#e05555';
+            tip.style.color = ok ? '#81c784' : '#e57373';
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () { showTip(true); }, function () { fallbackCopy(); });
@@ -707,9 +868,7 @@
             var btn = document.getElementById('helper-tab-' + name);
             var active = name === tab;
             pane.style.display = active ? 'flex' : 'none';
-            btn.style.background = active ? '#0066cc' : '';
-            btn.style.color = active ? '#fff' : '';
-            btn.style.borderColor = active ? '#0066cc' : '';
+            btn.classList.toggle('active', active);
         });
         if (tab === 'zones' && _helperZones === null) loadZones(false);
         if (tab === 'seasons' && !_helperSeasons.length) loadSeasons();
@@ -752,19 +911,28 @@
             if (!children.length) return;
             shown += children.length;
             var group = document.createElement('div');
-            group.style.cssText = 'border:1px solid #333;border-radius:6px;padding:8px 10px;background:#151515;';
+            group.className = 'helper-group';
             var title = document.createElement('div');
-            title.style.cssText = 'font-weight:bold;color:#ddd;margin-bottom:6px;font-size:0.9rem;';
-            title.textContent = parent.name + ' (主分区 ' + parent.id + ')';
+            title.className = 'helper-group-title';
+            title.textContent = parent.name;
+            var parentIdSpan = document.createElement('span');
+            parentIdSpan.textContent = '主分区 ' + parent.id;
+            title.appendChild(parentIdSpan);
             group.appendChild(title);
 
             var grid = document.createElement('div');
             grid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
             children.forEach(function (c) {
                 var btn = document.createElement('button');
-                btn.style.cssText = 'font-size:0.82rem;padding:4px 8px;';
+                btn.className = 'helper-chip';
                 btn.title = c.desc || '';
-                btn.textContent = c.name + ' (' + c.id + ')';
+                var nameSpan = document.createElement('span');
+                nameSpan.textContent = c.name;
+                var idSpan = document.createElement('span');
+                idSpan.className = 'helper-chip-id';
+                idSpan.textContent = String(c.id);
+                btn.appendChild(nameSpan);
+                btn.appendChild(idSpan);
                 btn.onclick = function () { copyHelperValue(c.id); };
                 grid.appendChild(btn);
             });
@@ -772,7 +940,7 @@
             wrap.appendChild(group);
         });
         if (!shown) {
-            wrap.innerHTML = '<div style="color:#888;">没有匹配的分区</div>';
+            wrap.innerHTML = '<div style="color:#888;font-size:0.85rem;padding:8px 2px;">没有匹配的分区</div>';
         }
     }
 
@@ -816,16 +984,16 @@
             return (String(s.title || '') + ' ' + String(s.id || '')).toLowerCase().indexOf(kw) !== -1;
         });
         if (!filtered.length) {
-            wrap.innerHTML = '<div style="color:#888;">暂无匹配合集</div>';
+            wrap.innerHTML = '<div style="color:#888;font-size:0.85rem;padding:8px 2px;">暂无匹配合集</div>';
             return;
         }
         filtered.forEach(function (s) {
             var row = document.createElement('button');
-            row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;text-align:left;padding:7px 10px;width:100%;';
+            row.className = 'helper-season-row';
             var left = document.createElement('span');
             left.textContent = s.title;
             var right = document.createElement('code');
-            right.style.cssText = 'color:#6f9;';
+            right.className = 'helper-season-id';
             right.textContent = String(s.id);
             row.appendChild(left);
             row.appendChild(right);
@@ -841,7 +1009,7 @@
             var tr = document.createElement('tr');
             var td1 = document.createElement('td');
             var btn = document.createElement('button');
-            btn.style.cssText = 'font-family:Consolas,monospace;font-size:0.82rem;color:#6f9;';
+            btn.className = 'helper-code-btn';
             btn.textContent = pair[0];
             btn.onclick = function () { copyHelperValue(pair[0]); };
             td1.appendChild(btn);
