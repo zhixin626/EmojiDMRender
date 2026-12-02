@@ -14,9 +14,9 @@ import requests
 import jsengine
 
 from typing import Any, Union
-from urllib.parse import parse_qs, quote, urlencode
+from urllib.parse import urlencode
 
-from DMR.utils import random_user_agent, match1
+from DMR.utils import random_user_agent
 
 from .BaseAPI import BaseAPI
 
@@ -28,7 +28,6 @@ DOUYU_LOGIN_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
-DOUYU_MOBILE_DOMAIN = "m.douyu.com"
 
 
 logger = logging.getLogger(__name__)
@@ -326,118 +325,9 @@ class douyu(BaseAPI):
         return play_data['data']
 
 
-    def get_mobile_play_info(
-        self,
-        req_query: dict[str, Any]
-    ) -> dict[str, Any]:
-        if not self.__js_runable:
-            raise RuntimeError("jsengine not found")
-        url = f'https://{DOUYU_MOBILE_DOMAIN}/api/room/ratestream'
-        # elif preview:
-        #     c_time_str = str(time.time_ns())
-        #     url = f'https://playweb.douyucdn.cn/lapi/live/hlsH5Preview/{room_id}?{c_time_str[:18]}'
-        #     data = {
-        #         'rid': self.__room_id,
-        #         'did': data.get('did', ["10000000000000000000000000001501"])[0],
-        #     }
-        #     req_headers.update({
-        #         'Rid': self.__room_id,
-        #         'Time': c_time_str[:13],
-        #         'Auth': hashlib.md5(f"{self.__room_id}{c_time_str[:13]}".encode('utf-8')).hexdigest(),
-        #     })
-        rsp = self.sess.post(
-            url,
-            headers={**self.fake_headers, 'user-agent': random_user_agent('mobile')},
-            data=req_query
-        )
-        rsp.raise_for_status()
-        play_data = json.loads(rsp.text)
-        if play_data['code'] != 0:
-            raise ValueError(f"获取播放信息错误 {str(play_data)}")
-        return play_data['data']
-
-    def parse_stream_info(self, url) -> tuple[str, str, dict]:
-        '''
-        解析推流信息
-        '''
-        def get_tx_app_name(rtmp_url) -> str:
-            '''
-            获取腾讯云推流应用名
-            '''
-            host = rtmp_url.split('//')[1].split('/')[0]
-            app_name = rtmp_url.split('/')[-1]
-            # group 按顺序排序
-            i = match1(host, r'.+(sa|3a|1a|3|1)')
-            if i:
-                if i == "sa":
-                    i = "1"
-                return f"dyliveflv{i}"
-            return app_name
-        list = url.split('?')
-        query = {k: v[0] for k, v in parse_qs(list[1]).items()}
-        stream_id = list[0].split('/')[-1].split('.')[0].split('_')[0]
-        rtmp_url = list[0].split(stream_id)[0]
-        return get_tx_app_name(rtmp_url[:-1]), stream_id, query
-
-
-    def build_tx_url(self, tx_app_name, stream_id, query) -> str:
-        '''
-        构建腾讯CDN URL
-        return: tx_url
-        '''
-        origin = query.get('origin', 'unknown')
-        if origin not in ['tct', 'hw', 'dy']:
-            '''
-            dy: 斗鱼自建
-            tct: 腾讯云
-            hw: 华为云
-            '''
-            raise ValueError(f"当前流来源 {origin} 不支持切换为腾讯云推流")
-        elif origin == 'dy':
-            logger.warning(f"{self.plugin_msg}: 当前流来源 {origin} 可能不存在腾讯云流")
-        tx_host = "tc-tct.douyucdn2.cn"
-        tx_url = f"https://{tx_host}/{tx_app_name}/{stream_id}.flv?%s"
-        m_play_info = self.get_mobile_play_info(self.__req_query)
-        _, _, m_query = self.parse_stream_info(m_play_info['url'])
-        # 需要移动端的宽松验证 token
-        m_query.pop('vhost', None)
-        query.update({
-            'fcdn': 'tct',
-            **m_query,
-        })
-        query = urlencode(query, doseq=True, encoding='utf-8')
-        return tx_url % query
-
-
-    def build_hs_url(self, url: str, is_tct: bool = False) -> tuple[str, str]:
-        '''
-        构建火山CDN URL
-        :param url: 腾讯云 URL
-        :param is_tct: 是否为 tct 流
-        return: fake_hs_host, hs_cname_url
-        '''
-        tx_app_name, stream_id, query = self.parse_stream_info(url)
-        # 必须从 tct 转 hs
-        if not is_tct:
-            url = self.build_tx_url(tx_app_name, stream_id, query)
-        tx_host = url.split('//')[1].split('/')[0]
-        hs_host = f"{tx_app_name.replace('dyliveflv', 'huos')}.douyucdn2.cn"
-        hs_host = hs_host.replace('huos1.', 'huosa.')
-        encoded_url = quote(url, safe='')
-        query.update({
-            'fp_user_url': encoded_url,
-            'vhost': tx_host,
-            'domain': tx_host,
-        })
-        query = urlencode(query, doseq=True, encoding='utf-8')
-        hs_cname_host = "douyu-pull.s.volcfcdndvs.com"
-        hs_cname_url = f"http://{hs_cname_host}/live/{stream_id}.flv?{query}"
-        return (hs_host, hs_cname_url)
-
-    def get_stream_urls(self, stream_cdn=None, douyu_cookies=None, **kwargs) -> str:
+    def get_stream_urls(self, douyu_cookies=None, **kwargs) -> list[dict]:
         self._use_cookies(douyu_cookies)
         for _ in range(2): # 允许多重试一次以剔除 scdn
-            # self.__js_runable = False
             try:
                 # 传副本：游客路径会把签名参数写进去，留在共享参数里会污染下一次请求
                 play_info = self.get_web_play_info(self.rid, dict(self.__req_query))
@@ -450,25 +340,6 @@ class douyu(BaseAPI):
                 logger.warning(f"{self.plugin_msg}: {e}")
 
         raw_stream_url = f"{play_info['rtmp_url']}/{play_info['rtmp_live']}"
-
-        # HACK: 构造 hs-h5 cdn 直播流链接
-        # self.douyu_cdn = 'hs-h5'
-        # 修改：当用户选择 hs-h5 时，允许通过配置强制构造 hs 链接（即使 play_info 已经返回 hs-h5）
-        if stream_cdn == 'hs-h5':
-            need_build = play_info['rtmp_cdn'] != 'hs-h5'
-            if need_build:
-                if not self.__js_runable:
-                    logger.warning(f"{self.plugin_msg}: 未找到 jsengine，无法构建 hs-h5 链接")
-                is_tct = play_info['rtmp_cdn'] == 'tct-h5'
-                try:
-                    fake_host, cname_url = self.build_hs_url(raw_stream_url, is_tct)
-                except Exception:
-                    logger.exception(f"{self.plugin_msg}: 构建 hs-h5 链接失败")
-                else:
-                    raw_stream_url = cname_url
-                    self.stream_headers['Host'] = fake_host
-            else:
-                logger.debug(f"{self.plugin_msg}: play_info 返回的 rtmp_cdn 已是 hs-h5，且未开启 douyu_force_hs，跳过构建 hs-h5")
         return [{
             'stream_url': raw_stream_url,
         }]

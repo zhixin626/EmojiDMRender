@@ -284,8 +284,7 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
             taskname=self.taskname,
         )
 
-        max_fn_length = self.advanced_video_args.get('max_fn_length', 80)
-        raw_filename = replace_keywords(self.output_name, video_info, replace_invalid=True)[:max_fn_length]
+        raw_filename = replace_keywords(self.output_name, video_info, replace_invalid=True)[:80]
 
         newfile = join(self.output_dir, raw_filename+'.'+self.output_format)
         _file = rename_safe(filename, newfile)
@@ -308,10 +307,6 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
 
         video_info.path = newfile
         video_info.dm_file_id = newdmfile
-        if self.advanced_video_args.get('group_id'):
-            group_id = str(self.advanced_video_args['group_id'])
-            group_id = replace_keywords(group_id, video_info)
-            video_info.upload_group_id = group_id
 
         min_video_size = self.advanced_video_args.get('min_video_size')
         min_video_duration = self.advanced_video_args.get('min_video_duration')

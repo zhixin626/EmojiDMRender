@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 import requests
 
 from DMR.utils import random_user_agent
@@ -80,18 +79,6 @@ def _ordered_stream_types(preference=None):
     return matched + [item for item in DMR_AUTO_STREAM_PRIORITY if item not in matched]
 
 
-def _cdn_matches(pattern, host):
-    if not pattern:
-        return True
-    if host == pattern:
-        return True
-    try:
-        return re.search(str(pattern), host) is not None
-    except re.error:
-        logger.warning('B站 stream_cdn 不是有效正则：%s，将按完整域名匹配', pattern)
-        return False
-
-
 class bilibili(BaseAPI):
     def __init__(self,rid) -> None:
         self.rid = rid
@@ -131,21 +118,19 @@ class bilibili(BaseAPI):
         return None
 
     def get_stream_urls(self,
-                        bili_watch_cookies=None,
+                        bilibili_cookies=None,
                         **kwargs) -> dict:
-        bili_watch_cookies = bili_watch_cookies or '.login_info/.bili_watch_cookies.json'
+        bilibili_cookies = bilibili_cookies or '.login_info/bilibili.json'
         watch_cookies = {}
-        if bili_watch_cookies.lower() != 'none':
+        if bilibili_cookies.lower() != 'none':
             try:
-                if not os.path.exists(bili_watch_cookies) and os.path.exists('.login_info/bilibili.json'):
-                    bili_watch_cookies = '.login_info/bilibili.json'
-                elif not os.path.exists(bili_watch_cookies):
-                    logger.info(f'即将登录用于B站获取直播流的账号，如果不想登录请设置bili_watch_cookies为空.')
-                    bili_login(cookies=bili_watch_cookies)
-                with open(bili_watch_cookies, 'r') as f:
+                if not os.path.exists(bilibili_cookies):
+                    logger.info('即将登录用于B站获取直播流的账号，如果不想登录请设置 bilibili_cookies 为 "None".')
+                    bili_login(cookies=bilibili_cookies)
+                with open(bilibili_cookies, 'r') as f:
                     cookies = json.load(f)
                 watch_cookies = {c['name']: c['value'] for c in cookies['cookie_info']['cookies']}
-                logger.info(f'正在使用 {bili_watch_cookies} 的cookies登录B站.')
+                logger.info(f'正在使用 {bilibili_cookies} 的cookies登录B站.')
             except Exception as e:
                 logger.warning(f'B站观看cookies设置错误:{e}，即将使用无登录模式.')
 
@@ -179,7 +164,7 @@ class bilibili(BaseAPI):
                             url = host + base_url + extra
                             real_urls.append({
                                 'quality': http_info['current_qn'],
-                                'stream_cdn': host.split('//')[1],
+                                'host': host.split('//')[1],
                                 'stream_type': f'{format_name}-{codec_name}',
                                 'stream_url': url,
                             })
@@ -194,7 +179,6 @@ class bilibili(BaseAPI):
         return real_urls
     
     def get_stream_url(self,
-                       stream_cdn=None, 
                        stream_type=None,
                        quality=None,
                        **kwargs) -> str:
@@ -220,14 +204,12 @@ class bilibili(BaseAPI):
             ]
 
         selected_group = []
-        selected_type = None
         for candidate_type in type_priority:
             selected_group = [
                 item for item in avail_urls
                 if item['stream_type'].lower() == candidate_type
             ]
             if selected_group:
-                selected_type = candidate_type
                 break
 
         if not selected_group:
@@ -235,38 +217,19 @@ class bilibili(BaseAPI):
                 f'Bilibili{self.rid}没有满足 stream_type={stream_type} 的流'
             )
 
-        # 同一种格式/编码可能返回多个 qn；保留该类型的最高画质。
-        # 列表原有顺序就是 B 站 url_info 的顺序，因此 [0] 仍是首个 CDN。
+        # 同一种格式/编码可能返回多个 qn；保留该类型的最高画质，使用 B 站返回的首个主线。
         selected_quality = max(item['quality'] for item in selected_group)
         selected_group = [
             item for item in selected_group
             if item['quality'] == selected_quality
         ]
-
-        # biliLive-tools 默认使用 url_info[0]（主线）。显式填写 stream_cdn
-        # 时保留 DMR 原有能力：在同类型候选中取第一个匹配项；匹配不到仍回退主线。
         chosen_info = selected_group[0]
-        if stream_cdn:
-            cdn_group = [
-                item for item in selected_group
-                if _cdn_matches(stream_cdn, item['stream_cdn'])
-            ]
-            if cdn_group:
-                chosen_info = cdn_group[0]
-            else:
-                logger.warning(
-                    'Bilibili%s的%s流没有匹配CDN %s，将使用B站主线',
-                    self.rid,
-                    selected_type,
-                    stream_cdn,
-                )
 
         logger.info(
-            '[选流] qn=%s 编码=%s CDN=%s 来源=%s',
+            '[选流] qn=%s 编码=%s 线路=%s',
             chosen_info['quality'],
             chosen_info['stream_type'],
-            chosen_info['stream_cdn'],
-            '指定CDN' if stream_cdn and chosen_info is not selected_group[0] else 'B站主线',
+            chosen_info['host'],
         )
         return chosen_info['stream_url']
 

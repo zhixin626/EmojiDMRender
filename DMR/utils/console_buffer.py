@@ -1,6 +1,6 @@
 """
 控制台输出镜像：接管 sys.stdout/sys.stderr，原样转发到真实终端的同时，
-把每一行编上序号复制进内存环形缓冲区，并落盘到 logs/console-启动时间.txt，
+把每一行编上序号复制进内存环形缓冲区，并落盘到 logs/<时间>_console.log，
 供 WebService 日志页实时推送、断线续传和向上翻页读取。
 必须在 logging 的 StreamHandler(sys.stdout) 创建之前调用 install_console_tee()，
 否则 logging 输出会绕过镜像直接写到原始 stdout。
@@ -104,13 +104,17 @@ class _ConsoleTee:
         return getattr(self._stream, name)
 
 
-def install_console_tee(log_dir):
+def install_console_tee(log_dir, log_path=None):
     """替换 sys.stdout/sys.stderr 为镜像流并在 log_dir 下落盘，重复调用无效果"""
     global _installed, _log_path, _log_file, _file_offset
     if _installed:
         return
     _installed = True
-    _log_path = Path(log_dir) / f"console-{time.strftime('%Y%m%d-%H%M%S')}.txt"
+    _log_path = (
+        Path(log_path)
+        if log_path is not None
+        else Path(log_dir) / f"{time.strftime('%Y%m%d-%H%M%S')}_console.log"
+    )
     _log_file = _log_path.open("ab")
     _file_offset = _log_path.stat().st_size
     atexit.register(_close_log_file)

@@ -14,25 +14,30 @@ executable_tools_path:
   # biliup 可执行文件路径（用于 B站扫码登录与刷新凭证），例如 tools/biliup.exe
   biliup: ~
 
-# 主程序日志。WebUI 使用独立的内存日志流，不受这里的磁盘路径影响
+# 主程序磁盘日志配置（WebUI 使用独立内存环形缓冲区，不受这里的路径和级别影响）。
+#
+# 【日志命名与清理规则】
+#   程序每次启动在同一时间点生成成对日志：
+#     - <时间>_console.log：与控制台一致的精简日志（仅受 console_level 控制）
+#     - <时间>_debug.log：完整调试日志（受 file_level 控制；填写 instance_name 时文件名为 <时间>_<instance_name>_*.log）
+#   下面几个清理参数共同决定何时删除旧的 *.log* 文件（非日志文件不会触碰）：
+#     - retention_days：最后写入超过多少天就按时间清理（0 关闭，推荐 30）
+#     - max_total_size_mb + protected_days：日志总容量超过上限（MB）时按从旧到新淘汰，但至少保留最近 protected_days 天，避免误删近期排障记录（推荐 200MB / 7天）
+#     - max_file_size_mb：单个 debug 日志达到该大小后自动轮转并最多保留 3 份备份（推荐 20）
+#     - cleanup_interval_hours：运行期间每隔几小时巡检清理一次（0 表示仅启动时清理，推荐 24）
 logging_args:
-  # 实例名称，会写入日志文件名（例如 configs、configs_test）；留空自动从配置目录推导
+  # 仅当同一台机器同时运行多套配置目录时需要区分时填写；留空则不写入文件名
   instance_name: ~
-  # 日志输出文件夹，相对路径以项目根目录为基准
+  # 日志输出目录，相对路径以项目根目录为基准
   directory: ./logs
-  # 控制台显示级别：DEBUG / INFO / WARNING / ERROR
+  # 控制台与 *_console.log 记录级别：DEBUG / INFO / WARNING / ERROR
   console_level: INFO
-  # 磁盘日志文件记录级别（建议保持 DEBUG 便于排查问题）
+  # *_debug.log 记录级别（建议保持 DEBUG 便于排查问题）
   file_level: DEBUG
-  # 自动删除最后写入时间超过该天数的 DMR-*.log*；0 表示不按时间清理
   retention_days: 30
-  # 容量清理时至少保留最近这些天的日志，避免误删近期排障记录
   protected_days: 7
-  # 日志目录中 DMR 主日志总容量上限（MB）；0 表示不限制
   max_total_size_mb: 200
-  # 单个进程日志文件达到该大小（MB）后轮转，最多保留 3 个备份；0 表示不轮转
   max_file_size_mb: 20
-  # 日志清理检查间隔（小时）；0 表示只在启动时清理一次
   cleanup_interval_hours: 24
 
 # DMR 引擎与全局并发池参数（仅在 default.yml / global.yml 中生效）
@@ -75,8 +80,8 @@ download_args:
     url: ~
     # 录制输出目录；留空时使用主播名称作为文件夹，示例：Tasks文件/示例主播
     output_dir: ./直播回放
-    # 录制分段文件名模板（不可包含冒号 :、斜杠 / \ 等 Windows 非法字符），可用 {STREAMER.NAME} / {CTIME.*} / {TITLE}
-    output_name: '{STREAMER.NAME}-{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日{CTIME.HOUR:02d}点{CTIME.MINUTE:02d}分'
+    # 录制分段文件名格式（不可包含冒号 :、斜杠 / \ 等 Windows 非法字符），默认简洁时间命名（推荐，避免过长标题触发路径限制）
+    output_name: '{CTIME.MONTH}月{CTIME.DAY}日{CTIME.HOUR:02d}点{CTIME.MINUTE:02d}分'
     # 录播自动分段时长（秒），例如 3600 = 1 小时，7200 = 2 小时
     segment: 3600
 
@@ -91,26 +96,17 @@ download_args:
       output_format:
       # 延迟下播计时（秒）：主播短暂掉线或切流后若在此时间内重连，视为同一场直播继续合并
       stop_wait_time: 7200
-      # 直播流平台选项（各平台支持情况不同）
+      # 平台专属选流与看流认证（各平台支持情况不同，不匹配当前平台的参数会被忽略）：
+      #   - stream_type（B站 / 抖音）：
+      #       B站：留空按 FLV-AVC > fMP4-AVC > HLS-TS-AVC > HEVC > AV1 自动选择；
+      #            可填 flv / fmp4 / hls / avc / hevc / av1 提高优先级，或 *_only（如 avc_only）严格限制，或精确组合（flv-avc、fmp4-hevc）；注意 streamgears 不支持 HLS/fMP4
+      #       抖音：支持 flv（默认）或 hls（fmp4/m3u8 等同于 hls）
+      #       斗鱼：不支持，保持 ~
+      #   - bilibili_cookies（仅 B站）：看流 Cookie JSON 路径；留空尝试 .login_info/bilibili.json，填 'None' 则强制以游客录制最低画质
+      #   - douyu_cookies（仅斗鱼）：登录 Cookie（不登录最高画质受限且流地址约 5 分钟断开）；推荐填 WebUI 保存的 .login_info/斗鱼_<名字>.json（支持自动续期），留空则不登录
       stream_option:
-        # 直播流 CDN 选择：
-        #   B站：填 CDN 域名前缀或正则，如 c1--cn-gotcha208 或 .*cn-gotcha.*；留空用 B站主线
-        #   斗鱼：填斗鱼 CDN 标识，如 tct-h5 / ali-h5 / hs-h5；留空自动选择
-        #   抖音：不支持，保持 ~
-        stream_cdn: ~
-        # 直播流封装与编码偏好：
-        #   B站：留空按 FLV-AVC > fMP4-AVC > HLS-TS-AVC > HEVC > AV1 自动选择；
-        #        可填 flv / fmp4 / hls / avc / hevc / av1 提高优先级，或 *_only（如 avc_only）严格限制，
-        #        或填精确组合（如 flv-avc、fmp4-hevc）；注意 streamgears 不支持 HLS/fMP4
-        #   抖音：支持 flv（默认）或 hls（fmp4/m3u8 等同于 hls）
-        #   斗鱼：不支持，保持 ~
         stream_type: ~
-        # 【仅 B站生效】B站观看 Cookie 文件路径；留空自动尝试 .login_info/.bili_watch_cookies.json 或 .login_info/bilibili.json；
-        # 填 'None'（字符串）则强制以游客身份录制最低画质
-        bili_watch_cookies: ~
-        # 【仅斗鱼生效】斗鱼登录 Cookie（不登录最高画质受限且流地址约 5 分钟断开）：
-        # 推荐在 WebUI Cookie 卡片新增斗鱼账号后填 .login_info/斗鱼_<名字>.json（支持自动续期），
-        # 也支持填 Cookie 字符串或文本文件路径；留空则不登录
+        bilibili_cookies: ~
         douyu_cookies: ~
       # 高级视频录制参数（请确认理解含义后再调整）
       advanced_args:
@@ -127,32 +123,41 @@ download_args:
           # 示例：
           # ranges:
           #   - {start: '19:50', end: '20:10', interval: 10}
-        # 仅允许在指定时间窗口内录制；空列表 [] 表示全天录制
-        record_windows:
-          ranges: []
-          # 示例：[{start: '10:00', end: '17:00'}]
-        # 每日强制结束本场直播的时刻（例如 '05:00'）；~ 表示关闭
-        force_offline_time: ~
-        # 启动程序时若发现主播已在播：true 视作开播并录制（仍受 record_windows 限制）；false 则跳过等下次开播
-        trust_onair_at_startup: true
         # 视频流异常断开后的重试等待 [初始秒数, 递增步长, 最大秒数]；也可写单个数字表示固定等待
         restart_interval: [0, 10, 60]
-        # 文件名模板渲染后的最大允许长度
-        max_fn_length: 80
-        # 录制切片体积小于该值（MB）时自动丢弃并连带清理配套 JSONL；~ 表示不检查
+        # 短片段垃圾过滤：切片小于 min_video_size（MB）或时长小于 min_video_duration（秒）时自动丢弃并连带清理配套 JSONL；~ 不检查
         min_video_size: 1
-        # 录制切片时长小于该值（秒）时自动丢弃并连带清理配套 JSONL；~ 表示不检查
         min_video_duration: ~
-        # 录制分组编号，用于把多段归为同一场直播；留空每场自动生成随机 ID
-        group_id: ~
-        # 【仅 ffmpeg 引擎】传给 FFmpeg 输入端的取流附加参数
+
+        # --- 【防“主播循环播自己录像”专项开关（普通用户保持默认即可，无需改动）】 ---
+        # 背景场景：部分主播（如斗鱼某些主播）下播后会在自己直播间循环播放自己的本地录像，
+        # 平台接口仍一直返回“正在直播”，导致程序误以为还在播而24小时不停录制并占满硬盘。
+        # 以下三个参数配合解决这一问题：
+        #   1) record_windows：只在指定时间段内响应“开播上升沿”并录制（例如白天放录像、晚上真播，可限制只在晚上录）；[] 表示全天可录
+        #      示例：ranges: [{start: '19:00', end: '04:00'}]
+        #   2) force_offline_time：每天到指定时刻强制结束当前录制并触发后续渲染/合片/上传（防止播录像一直不下播），~ 表示关闭；也可在 WebUI 临时设置
+        #      示例：'05:00'
+        #   3) trust_onair_at_startup：控制程序刚启动那一刻发现“正在播”时的判断逻辑：
+        #      true  = 直接视作正常开播并开始录（仍受 record_windows 限制，默认推荐）；
+        #      false = 启动瞬间若已经在播则先跳过，等后续真正捕捉到“下播→开播”上升沿再开始录
+        record_windows:
+          ranges: []
+        force_offline_time: ~
+        trust_onair_at_startup: true
+
+        # --- 【FFmpeg 录制引擎专属参数（仅当 stream_args.engine 为 ffmpeg 时生效；streamgears 不使用）】 ---
+        #   1) ffmpeg_stream_args：传给 FFmpeg 输入端的取流参数。用于设置网络超时、流探测深度与缓冲队列，解决弱网断流卡死或音画头识别失败。
+        #      推荐写法：['-rw_timeout', '10000000', '-analyzeduration', '15000000', '-probesize', '50000000', '-thread_queue_size', '16']
+        #      （其中 -rw_timeout 单位微秒，10000000 = 10 秒无数据自动超时重连）
+        #   2) ffmpeg_output_args：传给 FFmpeg 输出端的封装参数。留空（~）时由程序按输出容器自动配最优参数（推荐，例如录 mp4 自动加 frag_keyframe+empty_moov 防止中途崩溃损坏文件）；
+        #      仅当你需要手动覆盖封装参数时填写列表，示例：['-movflags', '+faststart']
+        #   3) disable_lowspeed_interrupt：是否关闭“下载速度过慢自动断流重连”保护。false（推荐）在流卡顿假死时能及时重连；
+        #      仅当录制静止画面、低码率纯音频/PPT 直播被误判为卡顿时改为 true
         ffmpeg_stream_args: [ '-rw_timeout','10000000',
                               '-analyzeduration','15000000',
                               '-probesize','50000000',
                               '-thread_queue_size', '16']
-        # 【仅 ffmpeg 引擎】输出封装参数；留空由程序按容器/分段自动选择（如 mp4 自动加 frag_keyframe+empty_moov 抗崩）
         ffmpeg_output_args: ~
-        # 【仅 ffmpeg 引擎】是否禁用“下载速度过慢时自动重连”检测
         disable_lowspeed_interrupt: false
 
     # ============ 弹幕录制参数 ============
@@ -237,18 +242,19 @@ render_args:
     # 输出尺寸缩放（~ 保持画布尺寸；数字为倍率；也可写 WxH）
     output_resize: ~
 
-    # 统一输出到 1080p 画布（横屏 1920x1080 / 竖屏 1080x1920），等比缩放并补黑边；建议合并流时开启
+    # --- 【横竖屏统一画布与整场合并策略】 ---
+    # 配合下方 resolution_* 参数解决“同一场直播中途横/竖屏切换（例如手机开播连麦后切横屏游戏）”导致的合片问题：
+    #   - rescale_to_1080p：将各段等比缩放并补黑边到标准 1080p 画布（1920x1080 或 1080x1920），建议开启
+    #   - rescale_orientation：auto 按当前段分辨率自动判定横竖屏；landscape / portrait 强制指定方向
+    #   - 下方四个 resolution_* 参数仅 gpu_render（配合 rescale_to_1080p: true）在整场结束合片前评估时生效：
+    #       1) 忽略开播前 resolution_ignore_head_seconds 秒内的分辨率抖动，且只把连续稳定超过 resolution_min_span_seconds 秒的片段计入统计；
+    #       2) 若少数方向时长占比 < resolution_minority_ratio（0.15=15%）或总时长 < resolution_minority_minutes（10 分钟），用 GPU 把少数段补黑边重渲染成主方向后无损合为单个视频；
+    #       3) 否则不强行压扁/留大黑边，直接按横屏/竖屏自动切分为多个独立合片（多 P）
     rescale_to_1080p: false
-    # 画布方向：auto 按源视频分辨率自动决定横竖屏；landscape 强制横屏；portrait 强制竖屏
     rescale_orientation: auto
-    # 整场横竖屏策略（仅 gpu_render 记录分辨率时间线；配合 rescale_to_1080p: true 使用）：
-    # 忽略开播前多少秒的分辨率抖动
     resolution_ignore_head_seconds: 30
-    # 单段稳定分辨率至少持续多少秒才计入统计
     resolution_min_span_seconds: 60
-    # 少数方向占比低于此比例（0.15 = 15%）时用 GPU 重渲染补黑边后合并为单个视频
     resolution_minority_ratio: 0.15
-    # 或少数方向总时长低于此分钟数时也重渲染合并；两条件均不满足时按横/竖屏切分为多 P
     resolution_minority_minutes: 10
 
     # 以下参数适用于 gpu_render 与 cpu_render

@@ -61,9 +61,8 @@ download_args:
   stream_args:
     # 平台专属选流/Cookie 选项（按主播实际所在平台按需取消注释）：
     # stream_option:
-    #   stream_cdn: c1--cn-gotcha208          # 【B站/斗鱼】指定 CDN，抖音留空
     #   stream_type: flv                      # 【B站/抖音】流格式偏好，斗鱼留空
-    #   bili_watch_cookies: ~                 # 【仅B站】观看 Cookie；写 'None' 则不登录录最低画质
+    #   bilibili_cookies: ~                   # 【仅B站】观看 Cookie；写 'None' 则不登录录最低画质
     #   douyu_cookies: .login_info/斗鱼_小号.json  # 【仅斗鱼】强烈建议登录，防 5 分钟断流与限画质
     advanced_args:
       # 无法解析流分辨率时的兜底尺寸，不会强制缩放原视频

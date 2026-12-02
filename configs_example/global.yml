@@ -39,10 +39,9 @@ download_args:
       stop_wait_time: 180
       # 平台专属选流/看流参数（留空均使用默认策略；也可在单任务中按平台单独设置）：
       # stream_option:
-      #   stream_cdn: ~          # B站填 CDN 前缀/正则；斗鱼填线路如 tct-h5；抖音留空
-      #   stream_type: ~         # B站填 flv/hls/avc/hevc 等；抖音填 flv 或 hls；斗鱼留空
-      #   bili_watch_cookies: ~  # 【仅B站】留空自动用已登录 B站账号，填 'None' 则不登录录最低画质
-      #   douyu_cookies: ~       # 【仅斗鱼】填 .login_info/斗鱼_<名>.json（不登录最高画质受限且 5 分钟断流）
+      #   stream_type: ~       # B站填 flv/hls/avc/hevc 等；抖音填 flv 或 hls；斗鱼留空
+      #   bilibili_cookies: ~  # 【仅B站】留空自动用 .login_info/bilibili.json，填 'None' 则不登录录最低画质
+      #   douyu_cookies: ~     # 【仅斗鱼】填 .login_info/斗鱼_<名>.json（不登录最高画质受限且 5 分钟断流）
     danmaku_args:
       # 是否同时录制 .jsonl 弹幕事件文件
       enable: true

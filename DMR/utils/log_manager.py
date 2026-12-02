@@ -11,7 +11,7 @@ from pathlib import Path
 
 from DMR.utils.console_buffer import install_console_tee
 
-LOG_PATTERNS = ("DMR-*.log*", "console-*.txt")
+LOG_PATTERNS = ("*.log*",)
 
 
 def _logging_level(value, default):
@@ -27,9 +27,9 @@ def _safe_instance_name(value):
     return value or "default"
 
 
-def _delete_log(path, current_log):
+def _delete_log(path, protected_paths):
     try:
-        if path.resolve() == current_log:
+        if path.resolve() in protected_paths:
             return 0
         size = path.stat().st_size
         path.unlink()
@@ -46,8 +46,13 @@ def _log_files(log_dir):
     ]
 
 
-def cleanup_logs(log_dir, current_log, args, logger):
-    """按保留天数和目录容量清理 DMR 主日志和控制台日志；其它文件不在清理范围内。"""
+def cleanup_logs(log_dir, current_logs, args, logger):
+    """按保留天数和目录容量清理运行日志文件（*.log*）；其它文件不在清理范围内。"""
+    protected_paths = (
+        {current_logs.resolve()}
+        if isinstance(current_logs, Path)
+        else {Path(p).resolve() for p in current_logs if p}
+    )
     now = time.time()
     retention_days = max(0.0, float(args.get("retention_days", 30) or 0))
     protected_days = max(0.0, float(args.get("protected_days", 7) or 0))
@@ -66,7 +71,7 @@ def cleanup_logs(log_dir, current_log, args, logger):
             try:
                 if path.stat().st_mtime >= cutoff:
                     continue
-                removed_bytes += _delete_log(path, current_log)
+                removed_bytes += _delete_log(path, protected_paths)
                 removed_count += int(not path.exists())
             except OSError as exc:
                 failures.append((path, exc))
@@ -90,7 +95,7 @@ def cleanup_logs(log_dir, current_log, args, logger):
         candidates = []
         for path, stat in existing_files:
             try:
-                if path.resolve() == current_log or stat.st_mtime >= protected_cutoff:
+                if path.resolve() in protected_paths or stat.st_mtime >= protected_cutoff:
                     continue
                 candidates.append((stat.st_mtime, path))
             except OSError as exc:
@@ -99,7 +104,7 @@ def cleanup_logs(log_dir, current_log, args, logger):
             if total_bytes <= max_total_bytes:
                 break
             try:
-                freed = _delete_log(path, current_log)
+                freed = _delete_log(path, protected_paths)
                 if freed:
                     total_bytes -= freed
                     removed_bytes += freed
@@ -122,23 +127,28 @@ def configure_logging(config_path, args):
     args = args or {}
     log_dir = Path(args.get("directory") or "./logs")
     log_dir.mkdir(parents=True, exist_ok=True)
-    # 必须在下面 StreamHandler(sys.stdout) 创建前接管 stdout，WebUI 日志页才能看到 logging 输出
-    install_console_tee(log_dir)
 
-    instance_name = args.get("instance_name")
-    if not instance_name:
+    raw_instance = args.get("instance_name")
+    prefix_parts = [time.strftime("%Y%m%d-%H%M%S")]
+    if raw_instance:
+        instance_name = _safe_instance_name(raw_instance)
+        prefix_parts.append(instance_name)
+    else:
         config_parent = Path(config_path).resolve().parent
-        instance_name = config_parent.name or Path(config_path).stem
-    instance_name = _safe_instance_name(instance_name)
+        instance_name = _safe_instance_name(config_parent.name or Path(config_path).stem)
+    prefix = "_".join(prefix_parts)
 
-    timestamp = time.strftime("%Y%m%d-%H%M")
-    pid = os.getpid()
-    stem = f"DMR-{timestamp}-{instance_name}-p{pid}"
-    log_path = log_dir / f"{stem}.log"
+    console_log_path = log_dir / f"{prefix}_console.log"
+    log_path = log_dir / f"{prefix}_debug.log"
     collision = 2
-    while log_path.exists():
-        log_path = log_dir / f"{stem}-{collision}.log"
+    while log_path.exists() or console_log_path.exists():
+        console_log_path = log_dir / f"{prefix}_{collision}_console.log"
+        log_path = log_dir / f"{prefix}_{collision}_debug.log"
         collision += 1
+
+    # 必须在下面 StreamHandler(sys.stdout) 创建前接管 stdout，WebUI 日志页才能看到 logging 输出
+    install_console_tee(log_dir, console_log_path)
+    pid = os.getpid()
 
     console_level = _logging_level(args.get("console_level"), logging.INFO)
     file_level = _logging_level(args.get("file_level"), logging.DEBUG)
@@ -172,8 +182,8 @@ def configure_logging(config_path, args):
     logger.addHandler(console_handler)
     logger.addHandler(file_handler)
 
-    current_log = log_path.resolve()
-    cleanup_logs(log_dir, current_log, args, logger)
+    current_logs = {log_path.resolve(), console_log_path.resolve()}
+    cleanup_logs(log_dir, current_logs, args, logger)
 
     interval_hours = max(
         0.0,
@@ -183,7 +193,7 @@ def configure_logging(config_path, args):
         def cleanup_loop():
             while True:
                 time.sleep(interval_hours * 3600)
-                cleanup_logs(log_dir, current_log, args, logger)
+                cleanup_logs(log_dir, current_logs, args, logger)
 
         threading.Thread(
             target=cleanup_loop,
@@ -196,6 +206,6 @@ def configure_logging(config_path, args):
         instance_name,
         pid,
         Path(config_path).resolve(),
-        current_log,
+        log_path.resolve(),
     )
     return logger

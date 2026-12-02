@@ -276,7 +276,6 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 continue
 
             for upid, arg in enumerate(upload_arg):
-                upload_group_id = videos[0].upload_group_id if hasattr(videos[0], 'upload_group_id') else group_id
                 upload_msg = PipeMessage(
                     source=self.name, target='uploader', event='newtask', request_id=uuid(),
                     data={
@@ -284,7 +283,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                         'files': videos,
                         'engine': arg['engine'],
                         'stateless': True,
-                        'upload_group': upload_group_id + '_' + vtype + '_' + str(upid),
+                        'upload_group': group_id + '_' + vtype + '_' + str(upid),
                         'session': session,
                         'output_dir': str(self.src_path),
                         'args': arg,
