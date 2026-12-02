@@ -288,7 +288,7 @@ render_args:
       margin_top: 10px
       # 弹幕行与行之间的垂直间距
       vertical_gap: 10px
-      # 同行前后弹幕之间的最小水平安全间距（px），过小易显得前后紧贴；推荐 40px（对比详见调优记录）
+      # 同行前后弹幕之间的最小水平安全间距（px），过小易显得前后紧贴；推荐 40px
       horizontal_gap: 40px
       # 主字体名或字体文件路径，例如 Microsoft YaHei
       font: Microsoft YaHei
