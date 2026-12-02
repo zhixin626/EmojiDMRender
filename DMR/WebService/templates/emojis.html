@@ -234,51 +234,21 @@
     font-size: 0.92rem;
   }
 
-  /* 检查更新结果栏 */
-  .check-result-box {
-    background: #171717;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 10px 12px;
-    margin-bottom: 12px;
-    font-size: 0.88rem;
-  }
-  .check-result-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .check-result-summary {
-    color: var(--text-color);
-  }
-  .check-result-note {
-    color: #777;
-    font-size: 0.82rem;
-  }
-  .check-result-ok {
-    color: #4caf50;
-    font-weight: bold;
-  }
-  .check-result-err {
-    color: #ff6b6b;
-  }
+  /* 缺失表情标签列表（用于独立结果弹窗内） */
   .check-missing-tags {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    max-height: 150px;
+    max-height: 220px;
     overflow-y: auto;
-    margin: 10px 0;
   }
   .check-missing-tag {
-    background: #242424;
-    border: 1px solid #383838;
-    border-radius: 4px;
-    padding: 2px 8px;
-    font-size: 0.82rem;
-    color: #ddd;
+    background: var(--subtle-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    padding: 3px 8px;
+    font-size: 0.8rem;
+    color: var(--text-color);
   }
 
   /* 详情弹窗 */
@@ -286,7 +256,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: rgba(0, 0, 0, 0.65);
     z-index: 1000;
     align-items: center;
     justify-content: center;
@@ -295,21 +265,21 @@
   .emoji-modal-overlay.open { display: flex; }
   .emoji-modal {
     background: var(--card-bg);
-    border: 1px solid #444;
+    border: 1px solid var(--border-strong);
     border-radius: 10px;
     width: 440px;
     max-width: 100%;
     max-height: 90vh;
     overflow: auto;
-    padding: 18px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+    padding: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   }
   .emoji-modal-preview {
     display: flex;
     justify-content: center;
     align-items: center;
-    background: #141414;
-    border: 1px solid #2b2b2b;
+    background: var(--surface-bg);
+    border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 16px;
     margin-bottom: 14px;
@@ -329,21 +299,21 @@
   }
   .emoji-modal-title h3 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     word-break: break-all;
   }
   .emoji-meta-list {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     border-top: 1px solid var(--border-color);
   }
   .emoji-meta-row {
     display: flex;
     gap: 10px;
     padding: 7px 0;
-    border-bottom: 1px solid #282828;
+    border-bottom: 1px solid var(--border-color);
   }
   .emoji-meta-label {
-    color: #999;
+    color: var(--text-muted);
     width: 78px;
     flex-shrink: 0;
   }
@@ -411,7 +381,6 @@
       {{ subtle_btn('收起', id='toggle-pack') }}
     </div>
   </div>
-  <div id="pack-check-result" class="check-result-box" style="display:none;"></div>
   <div id="pack-body">
     <div id="pack-grid" class="emoji-grid"></div>
     <div id="pack-series-groups" style="display:none;"></div>
@@ -455,7 +424,7 @@
     </div>
     <div class="emoji-meta-list" id="modal-meta"></div>
     <div class="emoji-modal-foot">
-      <button type="button" onclick="closeEmojiModal()">关闭</button>
+      <button type="button" class="btn-subtle" onclick="closeEmojiModal()">关闭</button>
     </div>
   </div>
 </div>
@@ -489,7 +458,6 @@
     const packEmpty = document.getElementById('pack-empty');
     const packCountEl = document.getElementById('pack-count');
     const checkBtn = document.getElementById('btn-check-pack');
-    const checkResultEl = document.getElementById('pack-check-result');
     const emoticonCard = document.getElementById('emoticon-card');
     const emoticonGrid = document.getElementById('emoticon-grid');
     const emoticonEmpty = document.getElementById('emoticon-empty');
@@ -772,7 +740,7 @@
       tabsEl.querySelectorAll('.platform-tab').forEach(function (btn) {
         btn.classList.toggle('active', btn.dataset.platform === platform);
       });
-      syncCheckUI();
+      syncCheckBtn();
 
       const seq = ++loadSeq;
       packCountEl.textContent = '加载中...';
@@ -897,25 +865,25 @@
       if (currentData && currentData.emoticon_dir) openPath(currentData.emoticon_dir, 'folder');
     });
 
-    function syncCheckUI() {
+    function syncCheckBtn() {
       const running = Boolean(checkRunning[currentPlatform]);
       checkBtn.disabled = running;
       checkBtn.textContent = running ? '检查中...' : '检查更新';
+    }
 
-      const st = checkState[currentPlatform];
-      if (!st) {
-        checkResultEl.style.display = 'none';
-        checkResultEl.innerHTML = '';
-        return;
-      }
+    function openCheckResultModal(platform) {
+      const st = checkState[platform];
+      if (!st) return;
+
+      const platformNames = { bilibili: 'B站', douyin: '抖音', douyu: '斗鱼' };
+      const title = '检查更新 - ' + (platformNames[platform] || platform);
 
       if (st.type === 'error') {
-        checkResultEl.innerHTML =
-          '<div class="check-result-head">' +
-            '<span class="check-result-err">' + esc(st.message) + '</span>' +
-            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
-          '</div>';
-        checkResultEl.style.display = 'block';
+        openResultModal({
+          title: title,
+          summary: st.message || '检查失败',
+          status: 'err',
+        });
         return;
       }
 
@@ -925,49 +893,77 @@
           msg += '，失败 ' + st.failed.length + ' 个（' +
             st.failed.map(function (f) { return f.name; }).join('、') + '）';
         }
-        checkResultEl.innerHTML =
-          '<div class="check-result-head">' +
-            '<span class="' + (st.failed && st.failed.length ? 'check-result-err' : 'check-result-ok') + '">' + esc(msg) + '</span>' +
-            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
-          '</div>';
-        checkResultEl.style.display = 'block';
+        openResultModal({
+          title: title,
+          summary: msg,
+          status: (st.failed && st.failed.length) ? 'err' : 'ok',
+        });
         return;
       }
 
       const d = st.data || {};
       const missing = d.missing || [];
       const note = d.cookie_used
-        ? ' <span class="check-result-note">（使用cookie：' + esc(d.cookie_used) + '）</span>'
+        ? ' <span class="dmr-hint">（使用cookie：' + esc(d.cookie_used) + '）</span>'
         : '';
-      const summary = '本地已有 <b>' + (d.existing_count || 0) + '</b> 个，远端共 <b>' +
+      const baseSummary = '本地已有 <b>' + (d.existing_count || 0) + '</b> 个，远端共 <b>' +
         (d.unique_count || 0) + '</b> 个' + note;
 
       if (missing.length === 0) {
-        checkResultEl.innerHTML =
-          '<div class="check-result-head">' +
-            '<span class="check-result-summary">' + summary +
-              ' · <span class="check-result-ok">已是最新，无缺失表情</span></span>' +
-            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
-          '</div>';
-        checkResultEl.style.display = 'block';
+        openResultModal({
+          title: title,
+          summaryHtml: baseSummary + ' · <span style="color:var(--success-color);font-weight:600;">已是最新，无缺失表情</span>',
+        });
         return;
       }
 
-      const tagsHtml = missing.map(function (m) {
+      const tagsHtml = '<div class="check-missing-tags">' + missing.map(function (m) {
         return '<span class="check-missing-tag">' + esc(m.name) + '</span>';
-      }).join('');
-      const dlDisabled = st.downloading ? ' disabled' : '';
-      const dlText = st.downloading ? '下载中...' : ('下载缺失的 ' + missing.length + ' 个');
-      checkResultEl.innerHTML =
-        '<div class="check-result-head">' +
-          '<span class="check-result-summary">' + summary + ' · 缺失 <b>' + missing.length + '</b> 个</span>' +
-          '<div class="btn-row">' +
-            '<button type="button" class="btn-subtle active" data-action="download"' + dlDisabled + '>' + dlText + '</button>' +
-            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="check-missing-tags">' + tagsHtml + '</div>';
-      checkResultEl.style.display = 'block';
+      }).join('') + '</div>';
+
+      openResultModal({
+        title: title,
+        summaryHtml: baseSummary + ' · 缺失 <b>' + missing.length + '</b> 个表情',
+        bodyHtml: tagsHtml,
+        actions: [{
+          label: st.downloading ? '下载中...' : ('下载缺失的 ' + missing.length + ' 个'),
+          className: 'btn-primary',
+          disabled: !!st.downloading,
+          onClick: function (btn) {
+            if (st.downloading) return;
+            st.downloading = true;
+            btn.disabled = true;
+            btn.textContent = '下载中...';
+
+            fetch('/api/emoji/download', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ platform: platform, items: missing }),
+            })
+              .then(function (r) { return r.json(); })
+              .then(function (dl) {
+                if (!dl || !dl.ok) {
+                  checkState[platform] = { type: 'error', message: (dl && dl.message) || '下载失败' };
+                } else {
+                  checkState[platform] = {
+                    type: 'done',
+                    downloaded: dl.downloaded || 0,
+                    failed: dl.failed || [],
+                  };
+                  if (currentPlatform === platform) {
+                    loadPlatform(platform);
+                  }
+                }
+              })
+              .catch(function (err) {
+                checkState[platform] = { type: 'error', message: '请求失败: ' + err };
+              })
+              .finally(function () {
+                openCheckResultModal(platform);
+              });
+          },
+        }],
+      });
     }
 
     checkBtn.addEventListener('click', function () {
@@ -975,7 +971,7 @@
       if (checkRunning[platform]) return;
       checkRunning[platform] = true;
       delete checkState[platform];
-      syncCheckUI();
+      syncCheckBtn();
 
       const controller = new AbortController();
       const timeoutId = setTimeout(function () { controller.abort(); }, 70000);
@@ -1002,55 +998,9 @@
         .finally(function () {
           clearTimeout(timeoutId);
           delete checkRunning[platform];
-          syncCheckUI();
+          syncCheckBtn();
+          openCheckResultModal(platform);
         });
-    });
-
-    checkResultEl.addEventListener('click', function (e) {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const action = btn.dataset.action;
-      const platform = currentPlatform;
-      if (action === 'dismiss') {
-        delete checkState[platform];
-        syncCheckUI();
-        return;
-      }
-      if (action === 'download') {
-        const st = checkState[platform];
-        if (!st || st.type !== 'result' || st.downloading) return;
-        const items = (st.data && st.data.missing) || [];
-        if (!items.length) return;
-        st.downloading = true;
-        syncCheckUI();
-
-        fetch('/api/emoji/download', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ platform: platform, items: items }),
-        })
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            if (!d || !d.ok) {
-              checkState[platform] = { type: 'error', message: (d && d.message) || '下载失败' };
-              return;
-            }
-            checkState[platform] = {
-              type: 'done',
-              downloaded: d.downloaded || 0,
-              failed: d.failed || [],
-            };
-            if (currentPlatform === platform) {
-              loadPlatform(platform);
-            }
-          })
-          .catch(function (err) {
-            checkState[platform] = { type: 'error', message: '请求失败: ' + err };
-          })
-          .finally(function () {
-            syncCheckUI();
-          });
-      }
     });
 
     // 详情弹窗

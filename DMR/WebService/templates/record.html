@@ -61,9 +61,9 @@
 <div id="status-info-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeStatusInfo()">
     <div class="tp-modal" style="width:420px;max-width:92vw;">
         <h3><span id="si-taskname"></span></h3>
-        <div id="si-content" style="font-size:0.9rem;max-height:60vh;overflow:auto;"></div>
+        <div id="si-content" style="font-size:0.86rem;max-height:60vh;overflow:auto;"></div>
         <div class="tp-buttons">
-            <button class="tp-btn-close" onclick="closeStatusInfo()">关闭</button>
+            <button class="btn-subtle" onclick="closeStatusInfo()">关闭</button>
         </div>
     </div>
 </div>
@@ -71,13 +71,13 @@
 <div id="offline-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeOffline()">
     <div class="tp-modal">
         <h3>下播 - <span id="ol-taskname"></span></h3>
-        <div style="display:flex;flex-direction:column;gap:10px;margin:6px 0;">
-            <button onclick="offlineNow()" style="padding:8px;cursor:pointer;color:#000;border-color:#ff6b6b;">直接下播</button>
-            <button onclick="offlineEditTime()" style="padding:8px;cursor:pointer;color:#000;">修改下播时间</button>
+        <div style="display:flex;flex-direction:column;gap:8px;margin:6px 0;">
+            <button class="btn-danger" onclick="offlineNow()" style="padding:8px;">直接下播</button>
+            <button class="btn-subtle" onclick="offlineEditTime()" style="padding:8px;">修改下播时间</button>
         </div>
-        <div id="ol-current" style="font-size:0.82rem;color:#999;text-align:center;"></div>
+        <div id="ol-current" class="dmr-hint" style="text-align:center;"></div>
         <div class="tp-buttons">
-            <button class="tp-btn-close" onclick="closeOffline()">关闭</button>
+            <button class="btn-subtle" onclick="closeOffline()">关闭</button>
         </div>
     </div>
 </div>
@@ -85,7 +85,7 @@
 <div id="time-picker-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeTimePicker()">
     <div class="tp-modal">
         <h3>修改下播时间 - <span id="tp-taskname"></span></h3>
-        <div style="font-size:0.82rem;color:#999;text-align:center;margin-bottom:4px;">设置「定时下播」（到点自动下播）：</div>
+        <div class="dmr-hint" style="text-align:center;margin-bottom:4px;">设置「定时下播」（到点自动下播）：</div>
         <div class="tp-wheels">
             <div class="tp-wheel" id="tp-hours"></div>
             <div class="tp-colon">:</div>
@@ -93,9 +93,9 @@
             <div class="tp-highlight"></div>
         </div>
         <div class="tp-buttons">
-            <button class="tp-btn-close" onclick="closeTimePicker()">关闭</button>
-            <button class="tp-btn-clear" onclick="tpClear()">取消定时</button>
-            <button onclick="tpConfirm()">设为定时</button>
+            <button class="btn-subtle" onclick="closeTimePicker()">关闭</button>
+            <button class="btn-subtle" onclick="tpClear()">取消定时</button>
+            <button class="btn-primary" onclick="tpConfirm()">设为定时</button>
         </div>
     </div>
 </div>

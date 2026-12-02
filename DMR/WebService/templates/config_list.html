@@ -52,60 +52,64 @@
     </div>
 </div>
 
-<div id="login-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeLoginDialog()">
-    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:420px;max-width:94vw;display:flex;flex-direction:column;">
-        <div id="login-title" style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;">新增账号</div>
-        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-            <label>平台
-                <select id="login-platform" style="margin-left:8px;">
+<div id="login-overlay" class="dmr-overlay" onclick="if(event.target===this)closeLoginDialog()">
+    <div class="dmr-modal" style="width:420px;">
+        <div id="login-title" class="dmr-modal-head">新增账号</div>
+        <div class="dmr-modal-body">
+            <label class="dmr-form-row">
+                <span class="dmr-form-label">平台</span>
+                <select id="login-platform">
                     <option value="bilibili">B站</option>
                     <option value="acfun">AcFun</option>
                     <option value="douyin">抖音</option>
                     <option value="douyu">斗鱼</option>
                 </select>
             </label>
-            <label>名字
-                <input id="login-account" placeholder="自己起，比如 主账号、小号" style="margin-left:8px;width:220px;">
+            <label class="dmr-form-row">
+                <span class="dmr-form-label">名字</span>
+                <input id="login-account" placeholder="自己起，比如 主账号、小号">
             </label>
-            <div style="color:#888;font-size:0.85rem;">名字只用来区分账号，会成为文件名：.login_info/<span id="login-file-hint">b站_名字</span>.json</div>
-            <div style="color:#888;font-size:0.85rem;">AcFun/抖音/斗鱼：会打开一个全新的浏览器窗口，登录完成后关掉窗口即可保存。</div>
-            <div id="login-msg" style="min-height:1.2em;font-size:0.9rem;white-space:pre-wrap;"></div>
+            <div class="dmr-hint">名字只用来区分账号，会成为文件名：.login_info/<span id="login-file-hint">b站_名字</span>.json</div>
+            <div class="dmr-hint">AcFun/抖音/斗鱼：会打开一个全新的浏览器窗口，登录完成后关掉窗口即可保存。</div>
+            <div id="login-msg" style="min-height:1.1em;font-size:0.8rem;white-space:pre-wrap;color:var(--text-muted);"></div>
         </div>
-        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
-            <button id="login-start-btn" onclick="submitLoginDialog()" style="color:#fff;background:#1a8917;border-color:#1a8917;">开始登录</button>
-            <button onclick="closeLoginDialog()">关闭</button>
+        <div class="dmr-modal-foot between">
+            <button id="login-start-btn" class="btn-primary" onclick="submitLoginDialog()">开始登录</button>
+            <button class="btn-subtle" onclick="closeLoginDialog()">关闭</button>
         </div>
     </div>
 </div>
 
-<div id="diff-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeDiff()">
-    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
-        <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;">查看改动 - <span id="diff-title" style="color:#6f9"></span> <span style="color:#777;font-size:0.8rem;">（已应用 → 当前；<span style="color:#4caf50;">绿=新增</span> <span style="color:#e05555;">红=删除</span>）</span></div>
-        <pre id="diff-body" style="margin:0;padding:10px 14px;overflow:auto;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;flex:1;background:#141414;"></pre>
-        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
-            <div>
+<div id="diff-overlay" class="dmr-overlay" onclick="if(event.target===this)closeDiff()">
+    <div class="dmr-modal" style="width:820px;max-height:86vh;">
+        <div class="dmr-modal-head">
+            <div>查看改动 - <span id="diff-title" style="color:var(--accent-text);"></span> <span class="dmr-hint">（已应用 → 当前；<span style="color:var(--success-color);">绿=新增</span> <span style="color:var(--danger-color);">红=删除</span>）</span></div>
+        </div>
+        <pre id="diff-body" style="margin:0;padding:10px 16px;overflow:auto;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;flex:1;background:var(--surface-bg);"></pre>
+        <div class="dmr-modal-foot between">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <!-- title 挂在外层 span 上：按钮 disabled 时不响应鼠标事件，tooltip 不一定弹得出来 -->
-                <span id="diff-apply-wrap" style="display:none;"><button id="diff-apply-btn" onclick="applyFromDiff()" style="color:#fff;background:#1a8917;border-color:#1a8917;">应用</button></span>
-                <button onclick="revertFromDiff()" style="color:#fff;background:#c0392b;border-color:#c0392b;">撤销</button>
-                <button id="diff-defer-btn" onclick="deferFromDiff()" style="display:none;color:#fff;background:#555;border-color:#555;">忽略</button>
-                <button id="diff-undefer-btn" onclick="undeferFromDiff()" style="display:none;color:#fff;background:#0066cc;border-color:#0066cc;">取消忽略</button>
+                <span id="diff-apply-wrap" style="display:none;"><button id="diff-apply-btn" class="btn-primary" onclick="applyFromDiff()">应用</button></span>
+                <button class="btn-danger" onclick="revertFromDiff()">撤销</button>
+                <button id="diff-defer-btn" class="btn-subtle" onclick="deferFromDiff()" style="display:none;">忽略</button>
+                <button id="diff-undefer-btn" class="btn-subtle" onclick="undeferFromDiff()" style="display:none;">取消忽略</button>
             </div>
-            <button onclick="closeDiff()">关闭</button>
+            <button class="btn-subtle" onclick="closeDiff()">关闭</button>
         </div>
     </div>
 </div>
 
-<div id="edit-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;" onclick="if(event.target===this)closeEdit()">
-    <div style="background:#1b1b1b;border:1px solid #444;border-radius:8px;width:820px;max-width:94vw;max-height:86vh;display:flex;flex-direction:column;">
-        <div style="padding:10px 14px;border-bottom:1px solid #333;color:#ddd;display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div>编辑配置 - <span id="edit-title" style="color:#6f9"></span></div>
+<div id="edit-overlay" class="dmr-overlay" onclick="if(event.target===this)closeEdit()">
+    <div class="dmr-modal" style="width:820px;max-height:86vh;">
+        <div class="dmr-modal-head">
+            <div>编辑配置 - <span id="edit-title" style="color:var(--accent-text);"></span></div>
             <button class="btn-subtle" onclick="openUploadHelper('zones')" style="font-size:0.82rem;">投稿速查（分区 / 合集 / 占位符）</button>
         </div>
-        <textarea id="edit-body" spellcheck="false" style="margin:0;padding:10px 14px;flex:1;min-height:400px;background:#141414;color:#ddd;border:none;outline:none;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;resize:vertical;"></textarea>
-        <div id="edit-error" style="display:none;color:#e05555;padding:0 14px 8px;font-size:0.85rem;white-space:pre-wrap;"></div>
-        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #333;display:flex;justify-content:space-between;">
-            <button onclick="saveEdit()" style="color:#fff;background:#1a8917;border-color:#1a8917;">保存</button>
-            <button onclick="closeEdit()">取消</button>
+        <textarea id="edit-body" spellcheck="false" style="margin:0;padding:10px 16px;flex:1;min-height:400px;background:var(--surface-bg);color:var(--text-color);border:none;outline:none;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;resize:vertical;"></textarea>
+        <div id="edit-error" style="display:none;color:var(--danger-color);padding:6px 16px;font-size:0.8rem;white-space:pre-wrap;background:var(--surface-bg);border-top:1px solid var(--border-color);"></div>
+        <div class="dmr-modal-foot between">
+            <button class="btn-primary" onclick="saveEdit()">保存</button>
+            <button class="btn-subtle" onclick="closeEdit()">取消</button>
         </div>
     </div>
 </div>
@@ -115,8 +119,8 @@
         height: min(640px, 84vh);
         width: 820px;
         max-width: 94vw;
-        background: #1b1b1b;
-        border: 1px solid #363636;
+        background: var(--card-bg);
+        border: 1px solid var(--border-strong);
         border-radius: 10px;
         display: flex;
         flex-direction: column;
@@ -124,9 +128,9 @@
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
     #helper-overlay button {
-        background: #262626;
-        color: #dcdcdc;
-        border: 1px solid #383838;
+        background: var(--subtle-bg);
+        color: var(--text-color);
+        border: 1px solid var(--border-color);
         font-weight: normal;
         padding: 5px 12px;
         border-radius: 6px;
@@ -135,26 +139,26 @@
         transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     }
     #helper-overlay button:hover {
-        background: #333;
-        border-color: #555;
+        background: var(--subtle-hover);
+        border-color: var(--border-strong);
         color: #fff;
         opacity: 1;
     }
     #helper-overlay .helper-tab {
-        color: #aaa;
+        color: var(--text-muted);
         font-weight: 500;
     }
     #helper-overlay .helper-tab.active {
-        background: #3a3a3a;
-        color: #fff;
-        border-color: #666;
+        background: var(--accent-soft);
+        color: var(--accent-text);
+        border-color: var(--accent-border);
         font-weight: 600;
     }
     #helper-overlay input,
     #helper-overlay select {
-        background: #141414;
-        border: 1px solid #363636;
-        color: #e0e0e0;
+        background: var(--input-bg);
+        border: 1px solid var(--border-color);
+        color: var(--text-color);
         padding: 6px 10px;
         border-radius: 6px;
         font-family: inherit;
@@ -164,10 +168,10 @@
     #helper-overlay input:focus,
     #helper-overlay select:focus {
         outline: none;
-        border-color: #666;
+        border-color: var(--border-strong);
     }
     .helper-pane {
-        padding: 12px 14px;
+        padding: 12px 16px;
         display: flex;
         flex-direction: column;
         gap: 10px;
@@ -181,22 +185,22 @@
         min-height: 0;
     }
     .helper-group {
-        border: 1px solid #2c2c2c;
+        border: 1px solid var(--border-color);
         border-radius: 8px;
         padding: 10px 12px;
-        background: #151515;
+        background: var(--surface-bg);
     }
     .helper-group-title {
         font-weight: 600;
-        color: #ccc;
+        color: var(--text-color);
         margin-bottom: 8px;
         font-size: 0.86rem;
     }
     .helper-group-title span {
-        color: #777;
+        color: var(--text-muted);
         font-weight: normal;
         margin-left: 6px;
-        font-size: 0.8rem;
+        font-size: 0.78rem;
     }
     #helper-overlay .helper-chip {
         display: inline-flex;
@@ -205,17 +209,17 @@
         padding: 4px 9px;
         font-size: 0.82rem;
         border-radius: 5px;
-        background: #222;
-        border-color: #333;
-        color: #ddd;
+        background: var(--subtle-bg);
+        border-color: var(--border-color);
+        color: var(--text-color);
     }
     .helper-chip-id {
-        color: #888;
+        color: var(--secondary-color);
         font-family: Consolas, monospace;
         font-size: 0.78rem;
     }
     #helper-overlay .helper-chip:hover .helper-chip-id {
-        color: #bbb;
+        color: var(--accent-text);
     }
     .helper-season-row {
         display: flex;
@@ -223,15 +227,15 @@
         align-items: center;
         gap: 10px;
         padding: 7px 10px;
-        background: #1c1c1c;
-        border: 1px solid #2e2e2e;
+        background: var(--surface-bg);
+        border: 1px solid var(--border-color);
         border-radius: 6px;
-        color: #ddd;
+        color: var(--text-color);
         transition: background-color 0.15s, border-color 0.15s;
     }
     .helper-season-row:hover {
-        background: #242424;
-        border-color: #444;
+        background: var(--subtle-bg);
+        border-color: var(--border-strong);
     }
     .helper-season-title {
         flex: 1;
@@ -251,9 +255,9 @@
     #helper-overlay .helper-season-id {
         font-family: Consolas, monospace;
         font-size: 0.8rem;
-        color: #b8b8b8;
-        background: #141414;
-        border: 1px solid #2e2e2e;
+        color: var(--secondary-color);
+        background: var(--input-bg);
+        border: 1px solid var(--border-color);
         padding: 3px 8px;
         border-radius: 4px;
     }
@@ -270,38 +274,38 @@
         white-space: normal;
     }
     #helper-pane-placeholders th {
-        color: #999;
+        color: var(--text-muted);
         font-weight: 600;
         font-size: 0.82rem;
         padding: 8px 10px;
-        border-bottom: 1px solid #2e2e2e;
+        border-bottom: 1px solid var(--border-color);
     }
     #helper-pane-placeholders td {
-        color: #ccc;
+        color: var(--text-color);
         font-size: 0.84rem;
         padding: 7px 10px;
-        border-bottom: 1px solid #262626;
+        border-bottom: 1px solid var(--border-color);
     }
     #helper-overlay .helper-code-btn {
         font-family: Consolas, monospace;
         font-size: 0.82rem;
         padding: 3px 8px;
-        color: #e2e2e2;
-        background: #222;
-        border-color: #363636;
+        color: var(--secondary-color);
+        background: var(--subtle-bg);
+        border-color: var(--border-color);
         white-space: nowrap;
     }
 </style>
 
-<div id="helper-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:1100;align-items:center;justify-content:center;" onclick="if(event.target===this)closeUploadHelper()">
+<div id="helper-overlay" class="dmr-overlay" style="z-index:1100;" onclick="if(event.target===this)closeUploadHelper()">
     <div id="helper-dialog">
-        <div style="padding:10px 14px;border-bottom:1px solid #2e2e2e;color:#ddd;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div class="dmr-modal-head">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <button id="helper-tab-zones" class="helper-tab" onclick="switchHelperTab('zones')">B站分区 tid</button>
                 <button id="helper-tab-seasons" class="helper-tab" onclick="switchHelperTab('seasons')">B站合集 season_id</button>
                 <button id="helper-tab-placeholders" class="helper-tab" onclick="switchHelperTab('placeholders')">常用占位符</button>
             </div>
-            <span id="helper-copy-tip" style="color:#888;font-size:0.82rem;">点击任意编号或占位符即可复制</span>
+            <span id="helper-copy-tip" class="dmr-hint">点击任意编号或占位符即可复制</span>
         </div>
 
         <div id="helper-pane-zones" class="helper-pane">
@@ -309,7 +313,7 @@
                 <input id="zones-search" placeholder="搜索分区名 / 编号 / 关键词，如 单机、搞笑、日常、172" style="flex:1;min-width:220px;" oninput="renderZones()">
                 <button onclick="loadZones(true)">刷新分区</button>
             </div>
-            <div id="zones-status" style="color:#888;font-size:0.82rem;"></div>
+            <div id="zones-status" class="dmr-hint"></div>
             <div id="zones-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:10px;"></div>
         </div>
 
@@ -319,13 +323,12 @@
                 <input id="seasons-search" placeholder="搜索合集名称或 ID" style="flex:1;min-width:180px;" oninput="renderSeasons()">
                 <button onclick="loadSeasons()">刷新合集</button>
             </div>
-            <div id="seasons-status" style="color:#888;font-size:0.82rem;"></div>
-            <div id="seasons-sync-result" style="display:none;background:#141414;border:1px solid #2e2e2e;border-radius:6px;padding:8px 10px;font-size:0.8rem;color:#ccc;white-space:pre-wrap;max-height:120px;overflow-y:auto;"></div>
+            <div id="seasons-status" class="dmr-hint"></div>
             <div id="seasons-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
 
         <div id="helper-pane-placeholders" class="helper-pane" style="display:none;">
-            <div style="color:#888;font-size:0.82rem;">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板，点击左侧占位符即可复制：</div>
+            <div class="dmr-hint">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板，点击左侧占位符即可复制：</div>
             <div class="helper-scroll">
                 <table>
                     <thead><tr><th>占位符</th><th>含义与示例</th></tr></thead>
@@ -334,7 +337,7 @@
             </div>
         </div>
 
-        <div class="modal-foot" style="padding:8px 14px;border-top:1px solid #2e2e2e;display:flex;justify-content:flex-end;">
+        <div class="dmr-modal-foot">
             <button onclick="closeUploadHelper()">关闭</button>
         </div>
     </div>
@@ -749,7 +752,7 @@
     function setLoginMsg(text, color) {
         var el = document.getElementById('login-msg');
         el.textContent = text || '';
-        el.style.color = color || '#aaa';
+        el.style.color = color || 'var(--text-muted)';
     }
 
     function updateLoginFileHint() {
@@ -782,7 +785,7 @@
         if (loginRunning) return;
         var platform = document.getElementById('login-platform').value;
         var account = document.getElementById('login-account').value.trim();
-        if (!account) { setLoginMsg('请先起一个名字', '#c00'); return; }
+        if (!account) { setLoginMsg('请先起一个名字', 'var(--danger-color)'); return; }
         loginRunning = true;
         document.getElementById('login-start-btn').disabled = true;
         setLoginMsg('正在打开登录窗口…');
@@ -802,7 +805,7 @@
     function finishLogin(message, ok) {
         loginRunning = false;
         document.getElementById('login-start-btn').disabled = false;
-        setLoginMsg(message, ok ? '#1a8917' : '#c00');
+        setLoginMsg(message, ok ? 'var(--success-color)' : 'var(--danger-color)');
         refreshCookiesList();
     }
 
@@ -856,7 +859,7 @@
         function showTip(ok) {
             var tip = document.getElementById('helper-copy-tip');
             tip.textContent = ok ? ('已复制：' + text) : ('复制失败，请手动选中：' + text);
-            tip.style.color = ok ? '#81c784' : '#e57373';
+            tip.style.color = ok ? 'var(--success-color)' : 'var(--danger-color)';
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () { showTip(true); }, function () { fallbackCopy(); });
@@ -972,11 +975,6 @@
         var sel = document.getElementById('seasons-account');
         var chosen = sel.value || '';
         var st = document.getElementById('seasons-status');
-        var resBox = document.getElementById('seasons-sync-result');
-        if (resBox) {
-            resBox.style.display = 'none';
-            resBox.textContent = '';
-        }
         st.textContent = '正在拉取合集列表...';
         var url = '/api/bili/seasons' + (chosen ? '?account=' + encodeURIComponent(chosen) : '');
         fetch(url)
@@ -1006,10 +1004,12 @@
 
     function syncSeasonTitle(seasonId, seasonTitle, btn) {
         var account = (document.getElementById('seasons-account').value || '').trim();
-        var st = document.getElementById('seasons-status');
-        var resBox = document.getElementById('seasons-sync-result');
         if (!account) {
-            st.textContent = '请先选择 B站账号';
+            openResultModal({
+                title: '同步合集标题',
+                summary: '请先选择 B站账号',
+                status: 'err',
+            });
             return;
         }
         if (!confirm('确定将合集「' + seasonTitle + '」(' + seasonId + ') 内所有视频的合集标题同步为最新稿件标题吗？')) {
@@ -1018,7 +1018,6 @@
         var oldText = btn.textContent;
         btn.disabled = true;
         btn.textContent = '同步中...';
-        st.textContent = '正在同步合集「' + seasonTitle + '」的标题...';
         fetch('/api/synctitle', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1032,18 +1031,22 @@
             .then(function (res) {
                 btn.disabled = false;
                 btn.textContent = oldText;
-                st.textContent = res.ok
-                    ? ('合集「' + seasonTitle + '」同步完成')
-                    : ('合集「' + seasonTitle + '」同步失败');
-                if (resBox) {
-                    resBox.textContent = res.text || '';
-                    resBox.style.display = res.text ? 'block' : 'none';
-                }
+                openResultModal({
+                    title: '同步合集标题 - ' + seasonTitle,
+                    summary: res.ok ? '合集标题同步完成' : '合集标题同步失败',
+                    detail: res.text || (res.ok ? '同步完成' : '未知错误'),
+                    status: res.ok ? 'ok' : 'err',
+                });
             })
             .catch(function (e) {
                 btn.disabled = false;
                 btn.textContent = oldText;
-                st.textContent = '同步请求失败: ' + e;
+                openResultModal({
+                    title: '同步合集标题 - ' + seasonTitle,
+                    summary: '同步请求失败',
+                    detail: String(e),
+                    status: 'err',
+                });
             });
     }
 

@@ -1,10 +1,18 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="amber">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="theme-color" content="#1e1e1e">
+        <meta name="theme-color" content="#1a1918">
         <title>EmojiDMRender</title>
+        <script>
+          (function () {
+            var t = localStorage.getItem('dmr_theme');
+            if (t === 'amber' || t === 'lavender' || t === 'sage') {
+              document.documentElement.setAttribute('data-theme', t);
+            }
+          })();
+        </script>
         <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
         <style>
           /* ===== 顶栏：导航项(录制/队列/日志/配置)和电源按钮统一为同尺寸矩形，默认无背景、hover 才显示 =====
@@ -62,9 +70,34 @@
             color: var(--accent-color); text-decoration: none; cursor: pointer; transition: background 0.15s;
           }
           .power-dropdown .power-item:hover { background: rgba(255,255,255,0.1); text-decoration: none; opacity: 1 !important; }
-          .power-dropdown .power-item-danger { color: #ff6b6b; }
+          .power-dropdown .power-item-danger { color: var(--danger-color, #e06666); }
           .power-dropdown .power-item:disabled { opacity: 0.5; cursor: default; }
           .power-dropdown .power-item:disabled:hover { background: none; opacity: 0.5 !important; }
+          .power-sep {
+            height: 1px;
+            background: var(--border-color, #333);
+            margin: 4px 2px 5px;
+          }
+          .theme-picker {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 4px 2px 2px;
+          }
+          .theme-dot {
+            width: 16px;
+            height: 16px;
+            padding: 0;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.22);
+            cursor: pointer;
+            transition: transform 0.12s, box-shadow 0.12s;
+          }
+          .theme-dot:hover { transform: scale(1.12); opacity: 1 !important; }
+          .theme-dot.active {
+            box-shadow: 0 0 0 2px var(--card-bg, #1a1918), 0 0 0 3.5px var(--text-color, #e6e1da);
+          }
 
           /* ===== 手机竖屏：标题缩成 DMR，导航按钮按文字宽度排，一行放得下 ===== */
           @media (max-width: 640px) {
@@ -114,6 +147,12 @@
                             </svg>
                         </button>
                         <div class="power-dropdown" id="power-dropdown">
+                            <div class="theme-picker" role="group" aria-label="切换主题配色">
+                                <button type="button" class="theme-dot" data-theme-opt="amber" style="background:#ffae4b;" title="暖琥珀主题" onclick="setTheme('amber')"></button>
+                                <button type="button" class="theme-dot" data-theme-opt="lavender" style="background:#b79cff;" title="薰衣草紫主题" onclick="setTheme('lavender')"></button>
+                                <button type="button" class="theme-dot" data-theme-opt="sage" style="background:#82c496;" title="鼠尾草绿主题" onclick="setTheme('sage')"></button>
+                            </div>
+                            <div class="power-sep"></div>
                             <button class="power-item" id="item-restart" onclick="triggerRestart()" title="等待所有任务空闲后重启">
                                 <span>重启</span>
                             </button>
@@ -310,6 +349,21 @@
                     label.textContent = '退出';
                 });
         }
+
+        function syncThemeDots() {
+            var cur = document.documentElement.getAttribute('data-theme') || 'amber';
+            document.querySelectorAll('.theme-dot[data-theme-opt]').forEach(function (dot) {
+                dot.classList.toggle('active', dot.getAttribute('data-theme-opt') === cur);
+            });
+        }
+        function setTheme(name) {
+            if (name !== 'amber' && name !== 'lavender' && name !== 'sage') return;
+            document.documentElement.setAttribute('data-theme', name);
+            localStorage.setItem('dmr_theme', name);
+            syncThemeDots();
+        }
+        window.setTheme = setTheme;
+        document.addEventListener('DOMContentLoaded', syncThemeDots);
         </script>
         <div class="container">
             {% with messages = get_flashed_messages(with_categories=true) %}
@@ -323,5 +377,86 @@
             {% endwith %}
             {% block content %}{% endblock %}
         </div>
+
+        <div id="dmr-result-overlay" class="dmr-overlay" style="z-index:1200;" onclick="if(event.target===this)closeResultModal()">
+            <div class="dmr-modal" role="dialog" aria-modal="true" style="width:520px;">
+                <div class="dmr-modal-head">
+                    <span id="dmr-result-title">提示</span>
+                </div>
+                <div class="dmr-modal-body">
+                    <div id="dmr-result-summary" style="font-size:0.88rem;line-height:1.5;color:var(--text-color);"></div>
+                    <div id="dmr-result-body"></div>
+                </div>
+                <div id="dmr-result-foot" class="dmr-modal-foot">
+                    <button type="button" class="btn-subtle" onclick="closeResultModal()">关闭</button>
+                </div>
+            </div>
+        </div>
+        <script>
+        function closeResultModal() {
+            var el = document.getElementById('dmr-result-overlay');
+            if (el) el.style.display = 'none';
+        }
+        function openResultModal(opts) {
+            opts = opts || {};
+            var overlay = document.getElementById('dmr-result-overlay');
+            var titleEl = document.getElementById('dmr-result-title');
+            var sumEl = document.getElementById('dmr-result-summary');
+            var bodyEl = document.getElementById('dmr-result-body');
+            var footEl = document.getElementById('dmr-result-foot');
+            titleEl.textContent = opts.title || '提示';
+            if (opts.summaryHtml != null) {
+                sumEl.innerHTML = opts.summaryHtml;
+            } else {
+                sumEl.textContent = opts.summary || '';
+            }
+            if (opts.status === 'ok') sumEl.style.color = 'var(--success-color)';
+            else if (opts.status === 'err') sumEl.style.color = 'var(--danger-color)';
+            else sumEl.style.color = 'var(--text-color)';
+
+            bodyEl.innerHTML = '';
+            if (opts.bodyHtml != null && opts.bodyHtml !== '') {
+                bodyEl.innerHTML = opts.bodyHtml;
+                bodyEl.style.display = 'block';
+            } else if (opts.detail) {
+                var pre = document.createElement('div');
+                pre.className = 'dmr-result-detail';
+                pre.textContent = opts.detail;
+                bodyEl.appendChild(pre);
+                bodyEl.style.display = 'block';
+            } else {
+                bodyEl.style.display = 'none';
+            }
+
+            footEl.innerHTML = '';
+            (opts.actions || []).forEach(function (act) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = act.className || 'btn-primary';
+                btn.textContent = act.label || '确定';
+                btn.disabled = !!act.disabled;
+                if (typeof act.onClick === 'function') {
+                    btn.onclick = function () { act.onClick(btn); };
+                }
+                footEl.appendChild(btn);
+            });
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'btn-subtle';
+            closeBtn.textContent = opts.closeLabel || '关闭';
+            closeBtn.onclick = closeResultModal;
+            footEl.appendChild(closeBtn);
+
+            overlay.style.display = 'flex';
+        }
+        window.openResultModal = openResultModal;
+        window.closeResultModal = closeResultModal;
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                var r = document.getElementById('dmr-result-overlay');
+                if (r && r.style.display === 'flex') closeResultModal();
+            }
+        });
+        </script>
     </body>
 </html>

@@ -1,9 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="amber">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>登录 - EmojiDMRender</title>
+    <script>
+      (function () {
+        var t = localStorage.getItem('dmr_theme');
+        if (t === 'amber' || t === 'lavender' || t === 'sage') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="login-body">
