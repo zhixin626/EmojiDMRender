@@ -136,7 +136,7 @@ download_args:
         # --- 【防“主播循环播自己录像”专项开关（普通用户保持默认即可，无需改动）】 ---
         # 背景场景：部分主播（如斗鱼某些主播）下播后会在自己直播间循环播放自己的本地录像，
         # 平台接口仍一直返回“正在直播”，导致程序误以为还在播而24小时不停录制并占满硬盘。
-        # 以下三个参数配合解决这一问题：
+        # 以下三个参数（record_windows / force_offline_time / trust_onair_at_startup）配合解决这一问题：
         #   1) record_windows：只在指定时间段内响应“开播上升沿”并录制（例如白天放录像、晚上真播，可限制只在晚上录）；[] 表示全天可录
         #      示例：ranges: [{start: '19:00', end: '04:00'}]
         #   2) force_offline_time：每天到指定时刻强制结束当前录制并触发后续渲染/合片/上传（防止播录像一直不下播），~ 表示关闭；也可在 WebUI 临时设置
@@ -267,7 +267,7 @@ render_args:
     resolution_minority_ratio: 0.15
     resolution_minority_minutes: 10
 
-    # 以下参数适用于 gpu_render 与 cpu_render
+    # 以下参数适用于 gpu_render 与 cpu_render（min_fps、emoji_font）
     # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
     min_fps: 30
     # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji）：
@@ -315,7 +315,7 @@ render_args:
 
     # ============ 2. 底部侧边卡片（SC / 礼物 / 上舰共用外观，通过各自 side 自由放左或放右） ============
     cards:
-      # --- 【位置与尺寸（以下 4 项均支持“单值”或“[左侧, 右侧]”写法）】 ---
+      # --- 【位置与尺寸（以下 4 项：width / margin_x / margin_bottom / vertical_gap，均支持“单值”或“[左侧, 右侧]”写法）】 ---
       #   - 填单值：左右两侧卡片共用同一尺寸/边距，例如 width: 13%
       #   - 填 [左侧, 右侧]：分别为左侧与右侧指定不同值（支持百分比与像素混写），
       #     例如 width: [13%, 260px]、width: [270px, 220px]、margin_x: [10px, 20px]
@@ -408,9 +408,9 @@ upload_args:
       # 封面模式：
       #   extract_frame：从视频自动挑选清晰且尽量睁眼的人脸帧
       #   render_template：用 Pillow 绘制双行标题 + 年份下划线纯模板封面（需配合 name / year_font）
-      #   render_on_image：在底图上叠加模板文字（填了 image 就用你的图当底图；留空则自动从视频抽帧）
+      #   render_on_image：在底图上叠加模板文字（填了 image 就用你的图当底图；留空则自动从视频抽帧，抽帧失败自动回退为纯模板 render_template）
       #   ~（空）：直接上传下方 image 指定的成品图片，不做任何加工
-      mode: extract_frame
+      mode: render_on_image
       # 自定义图片路径（mode 为 ~ 时直接当成品封面；mode 为 render_on_image 时替代抽帧做底图；
       # 其他动态模式生成失败时也会回退使用此图）；~ 表示不指定
       image: ~
@@ -435,14 +435,16 @@ upload_args:
     title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     # 稿件简介模板（开启弹幕统计时可用 {revenue_summary} / {top_ranking}）
     desc: |
-      {STREAMER.NAME} 的直播回放
-      标题：{TITLE} 
-      时间：{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日
-      直播地址：{STREAMER.URL} 
-
-      ————————————
-      由EmojiDanmakuRender录制：
-      https://github.com/zhixin626/EmojiDanmakuRender
+      主播：{STREAMER.NAME}
+      地址：{STREAMER.URL}
+      录制：https://github.com/zhixin626/EmojiDanmakuRender
+      ==={p_n}===
+      标题：{TITLE}
+      开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      时长：{TOTALTIME}
+      礼物：{revenue_summary}
+      排名：{top_ranking}
     # 动态发布内容模板
     dynamic: '{STREAMER.NAME} 的直播回放，{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     # 稿件标签（必填！多个标签用英文逗号分隔，如 '主播名,直播回放'）
@@ -460,7 +462,14 @@ upload_args:
     # 按周期自动向历史同标题/同周期稿件追加分 P：daily（每日一稿） / monthly（每月一稿） / ~（每次单发新稿件）
     auto_append_period: ~
     # 向已有稿件追加分 P 时额外追加到简介末尾的文本；可用 {p_n} 表示本次新增分 P（如 p2,p3）；~ 不追加
-    append_desc: ~
+    append_desc: |
+      ==={p_n}===
+      标题：{TITLE}
+      开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      时长：{TOTALTIME}
+      礼物：{revenue_summary}
+      排名：{top_ranking}
     # 免打扰开关（0 关闭，1 不向粉丝推送动态）
     no_disturbance: 0
     # B站投稿水印（0 关闭，1 开启）
@@ -487,7 +496,7 @@ upload_args:
     watermark_signature: false
     # AcFun 封面配置（字段含义同 B站 cover）
     cover:
-      mode: extract_frame
+      mode: render_on_image
       image: ~
       ratio: 16/10
       sample_count: 10
@@ -505,10 +514,15 @@ upload_args:
     # 稿件标题与简介模板
     title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     desc: |
-      {STREAMER.NAME} 的直播回放
+      主播：{STREAMER.NAME}
       标题：{TITLE}
-      时间：{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日
-      直播地址：{STREAMER.URL}
+      开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      时长：{TOTALTIME}
+      地址：{STREAMER.URL}
+      录制：https://github.com/zhixin626/EmojiDanmakuRender
+      礼物：{revenue_summary}
+      排名：{top_ranking}
 
 # 清理器默认参数
 # 此处定义各“清理方法”的默认延迟/目标；任务配置再在 clean_args 下按文件角色选择 method：
