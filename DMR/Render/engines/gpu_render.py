@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import bisect
 import logging
 import math
 import os
@@ -17,18 +16,24 @@ import warnings
 from collections import defaultdict
 import numpy as np
 from datetime import datetime
-from DMR.utils.ffprobe import FFprobe
+from DMR.utils.ffprobe import FFprobe, source_frame_rate
 from dataclasses import dataclass
 from typing import Any, Iterator
 from fractions import Fraction
 
-from .layout_models import RenderEvent
-from .resolution import resolve_output_fps, resolve_render_canvas, fit_canvas
-from ..utils.ffprobe import source_frame_rate
-from .baserender import BaseRender, RenderInputError, RenderStopped
+from ..layout.models import RenderEvent
+from ..core.resolution import resolve_output_fps, resolve_render_canvas, fit_canvas
+from ..core.base import BaseRender, RenderInputError, RenderStopped
 from .av_timeline import MAX_TIMESTAMP_GAP, AudioJob, SharedTimeline, mux_streams
-from .sprites import build_atlas
-from .render_log import collect_issues, format_hms, format_size, note_issue
+from ..sprite.atlas import (
+    EventScanner,
+    build_atlas,
+    detect_platform,
+    empty_atlas,
+    log_render_start as _log_render_start,
+    slide_alpha,
+)
+from ..core.log import collect_issues, format_hms, format_size, note_issue
 
 logger = logging.getLogger(__name__)
 _dll_handles = []
@@ -484,17 +489,6 @@ def frame_geometry(decoded: Any) -> tuple[int, int]:
     return int(cai["shape"][1]), int(cai["shape"][0])
 
 
-def empty_atlas():
-    """Atlas of a plan without events: frames pass through the same decode,
-    canvas and encode path as a danmaku render, untouched."""
-    return {
-        "duration": 0.0,
-        "events": [],
-        "atlas_bytes": 0,
-        **{plane: np.zeros(0, dtype=np.uint8) for plane in ("y", "u", "v", "a")},
-    }
-
-
 def upload_atlas(cupy, atlas):
     """Upload the in-memory atlas once; no intermediate serialization."""
     return {
@@ -579,97 +573,6 @@ class PipelineProfiler:
                 json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8"
             )
         return result
-
-
-def slide_alpha(motion: dict[str, Any], x: float) -> float:
-    """Fade sliding panels by how far they are inside, like the ASS backend.
-
-    Alpha follows the x position between outside_x and inside_x instead of
-    the event's start/end: a panel carried across a segment boundary keeps
-    its opacity rather than fading out at the cut and in again after it.
-    """
-    try:
-        inside_x = float(motion["inside_x"])
-        outside_x = float(motion["outside_x"])
-    except (KeyError, TypeError, ValueError):
-        return 1.0
-    distance = inside_x - outside_x
-    if math.isclose(distance, 0.0, abs_tol=1e-7):
-        return 1.0
-    return min(1.0, max(0.0, (float(x) - outside_x) / distance))
-
-
-class EventScanner:
-    """Maintain active events with a start-time scanline."""
-
-    def __init__(self, events: list[RenderEvent]):
-        self.events = events
-        self.start_order = sorted(
-            range(len(events)), key=lambda index: (events[index].start, index)
-        )
-        self.next_start = 0
-        self.active: set[int] = set()
-        self.active_order: list[tuple[int, int]] = []
-        self.path_indices: dict[int, int] = {}
-        self.last_timestamp = float("-inf")
-
-    def _position(self, index: int, timestamp: float):
-        event = self.events[index]
-        path = event.path
-        if not path:
-            return None
-        if timestamp <= path[0][0]:
-            self.path_indices[index] = 0
-            return int(round(path[0][1])), int(round(path[0][2]))
-        segment = min(self.path_indices.get(index, 0), max(0, len(path) - 2))
-        while segment + 1 < len(path) and timestamp > path[segment + 1][0]:
-            segment += 1
-        self.path_indices[index] = segment
-        left = path[segment]
-        if segment + 1 >= len(path):
-            return int(round(left[1])), int(round(left[2]))
-        right = path[segment + 1]
-        span = max(1e-9, float(right[0]) - float(left[0]))
-        ratio = (timestamp - float(left[0])) / span
-        return int(round(left[1] + (right[1] - left[1]) * ratio)), int(
-            round(left[2] + (right[2] - left[2]) * ratio)
-        )
-
-    def visible(self, timestamp: float) -> list[tuple[dict[str, Any], int, int, int]]:
-        """Advance the scanline, preserving source order within each layer."""
-        if timestamp < self.last_timestamp:
-            raise ValueError("RenderPlan timestamps must be monotonic")
-        self.last_timestamp = timestamp
-        while self.next_start < len(self.start_order):
-            index = self.start_order[self.next_start]
-            if self.events[index].start > timestamp:
-                break
-            self.active.add(index)
-            bisect.insort(
-                self.active_order,
-                (self.events[index].z_order, index),
-            )
-            self.next_start += 1
-        expired = {
-            index for index in self.active if self.events[index].end <= timestamp
-        }
-        if expired:
-            self.active.difference_update(expired)
-            for index in expired:
-                self.path_indices.pop(index, None)
-            self.active_order = [
-                item for item in self.active_order if item[1] not in expired
-            ]
-        visible = []
-        for _, index in self.active_order:
-            event = self.events[index]
-            position = self._position(index, timestamp)
-            if position is not None:
-                alpha = slide_alpha(event.motion, position[0])
-                visible.append(
-                    (event, position[0], position[1], int(round(alpha * 255)))
-                )
-        return visible
 
 
 class NV12Buffer:
@@ -1185,59 +1088,8 @@ def mux_audio(
                     process.wait()
 
 
-def _arg_value(args, name: str) -> str | None:
-    args = list(args or [])
-    for flag, value in zip(args[::2], args[1::2]):
-        if str(flag).lstrip("-").split(":")[0] == name:
-            return str(value)
-    return None
-
-
 def log_render_start(video, source, plan, frame_rate, duration, kwargs) -> None:
-    """One block with everything the render is about to use."""
-    from .sprites import missing_fonts, resolve_emoji_font, resolve_layout_engine
-
-    lines = [f"开始渲染：{source.name}"]
-    danmaku = getattr(video, "dm_file_id", None)
-    if kwargs.get("without_danmaku") or not plan:
-        lines.append("  弹幕：不烧弹幕")
-    else:
-        events = plan.get("events", [])
-        name = os.path.basename(str(danmaku)) if danmaku else "渲染计划"
-        lines.append(f"  弹幕：{name}，显示 {len(events)} 条")
-    if duration > 0:
-        note = "（按时间线修正）" if kwargs.get("timeline_corrected") else ""
-        if kwargs.get("max_seconds") and float(kwargs["max_seconds"]) < duration:
-            note += f"，只渲染前 {format_hms(float(kwargs['max_seconds']))}"
-        lines.append(f"  时长：{format_hms(duration)}{note}")
-    canvas = kwargs.get("canvas_resolution") or getattr(video, "resolution", None)
-    size = f"{canvas[0]}x{canvas[1]}，" if canvas else ""
-    vbit = _arg_value(kwargs.get("vencoder_args"), "b")
-    abit = _arg_value(kwargs.get("aencoder_args"), "b")
-    lines.append(
-        f"  输出：{size}{frame_rate:g} 帧；视频 {kwargs.get('vencoder', 'hevc_nvenc')}"
-        f"{' ' + vbit if vbit else ''}；音频 {kwargs.get('aencoder', 'copy')}"
-        f"{' ' + abit if abit else ''}"
-    )
-    if plan and not kwargs.get("without_danmaku"):
-        fonts = []
-        for event in plan.get("events", []):
-            visual = event.get("visual") or {}
-            names = [(visual.get("style") or {}).get("font")]
-            names += [node.get("font") for node in visual.get("nodes") or []]
-            for font in names:
-                if font and font not in fonts:
-                    fonts.append(font)
-        layout = resolve_layout_engine(kwargs.get("layout_engine"))
-        emoji = os.path.basename(resolve_emoji_font(kwargs.get("emoji_font")))
-        lines.append(
-            f"  字体：{'、'.join(fonts) or '默认'}；emoji {emoji}；排版 {layout}"
-            + ("（不支持肤色和组合 emoji，只画基础 emoji）" if layout == "BASIC" else "")
-        )
-        missing = missing_fonts(kwargs.get("fallback_fonts"))
-        if missing:
-            lines.append(f"  回退链里找不到，已跳过：{'、'.join(missing)}")
-    logger.info("\n".join(lines))
+    _log_render_start(logger, video, source, plan, frame_rate, duration, kwargs)
 
 
 def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwargs):
@@ -1248,7 +1100,6 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
     destination.parent.mkdir(parents=True, exist_ok=True)
     if progress_cb:
         progress_cb(0.0)
-    from DMR.Render.sprites import detect_platform
 
     plan_source = render_plan = kwargs.get("render_plan")
     if render_plan and not isinstance(render_plan, dict):

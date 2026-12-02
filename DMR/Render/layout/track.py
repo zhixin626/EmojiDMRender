@@ -3,8 +3,8 @@ from __future__ import annotations
 import threading
 from collections import defaultdict
 
-from .layout_compiler import LayoutCompiler, LayoutCompileResult
-from .layout_models import LayoutState
+from .compiler import LayoutCompiler, LayoutCompileResult
+from .models import LayoutState
 
 
 class LayoutTrackManager:
@@ -76,8 +76,6 @@ class LayoutTrackManager:
                 result.cleanup()
                 raise RuntimeError(f"track {track_key} 在布局编译期间被关闭")
         if retry:
-            # Rebuild the historical segment from the exact checkpoint it used
-            # originally, without rewinding or consuming the current live state.
             return result
 
         with self._condition:

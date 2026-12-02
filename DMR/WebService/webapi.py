@@ -1205,7 +1205,7 @@ class WebApi:
                         'video_path': _abspath(vp), 'output_path': _abspath(outp),
                         'mode': task.get('mode', 'Unknown'),
                         'status': task.get('status', 'waiting'),
-                        'progress': task.get('progress'),   # 渲染百分比（dmrender/emoji 回报；transcode 现在也有）
+                        'progress': task.get('progress'),   # 渲染百分比（各引擎通用上报）
                     })
 
         # 上传中（插件活动字典，带上传%）

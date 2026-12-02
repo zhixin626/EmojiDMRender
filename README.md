@@ -5,7 +5,7 @@
 ## 核心特性
 
 - **三平台直播与弹幕同步录制**：支持 **B站 / 抖音 / 斗鱼**（流媒体自动选用 `ffmpeg` / `streamgears`，弹幕独立记录为带毫秒时间戳的 `.jsonl`，支持无损对齐分段）。
-- **GPU 彩色弹幕渲染（`gpu_render`）**：NVDEC 硬件解码 + CuPy GPU 合成 + NVENC 编码，支持平台官方/房间/隐藏/限时表情包、3D 彩色 Emoji、VIP 边框与左右两侧可累加礼物/SC/舰长药丸面板（GPU 不可用时自动回退 CPU `emoji_dmrender`）。
+- **GPU 彩色弹幕渲染（`gpu_render`）**：NVDEC 硬件解码 + CuPy GPU 合成 + NVENC 编码，支持平台官方/房间/隐藏/限时表情包、3D 彩色 Emoji、VIP 边框与左右两侧可累加礼物/SC/舰长药丸面板（GPU 不可用时自动回退 CPU `cpu_render`）。
 - **自动化后处理流水线**：下播自动按分辨率无损合并分段、支持 AI 人脸睁眼检测抽帧（MediaPipe）或 Pillow 模板封面、B站周期追加分 P 与自动进合集、AcFun 投稿以及延迟移入回收站。
 - **开箱即用 WebUI**：支持任务启停与配置差异对比/热应用、多平台 Cookie 扫码与一键续期、实时日志流，以及三平台 **表情图鉴与增量更新**（`/emojis`）。
 
@@ -13,11 +13,11 @@
 
 ## 渲染效果对比
 
-以下截图截取自同一段真实抖音直播录像与 `.jsonl` 弹幕的同帧对比：左侧为传统 ASS 字幕渲染（`dmrender`），右侧为当前 GPU 彩色渲染（`gpu_render`）。
+以下截图截取自同一段真实抖音直播录像与 `.jsonl` 弹幕的同帧对比：左侧为传统 ASS 字幕渲染（`assrender`），右侧为当前 GPU 彩色渲染（`gpu_render`）。
 
 ![传统 ASS 渲染与当前 GPU 彩色渲染真实对比](assets/render-compare.jpg)
 
-- **左侧（传统 ASS `dmrender`）**：`[捂脸]` 等平台表情退化为纯方括号文本，Unicode Emoji（`🐢` `😆` `😭`）退化为单色线框符号，且纯文本宽度估算易与后续弹幕发生碰撞。
+- **左侧（传统 ASS `assrender`）**：`[捂脸]` 等平台表情退化为纯方括号文本，Unicode Emoji（`🐢` `😆` `😭`）退化为单色线框符号，且纯文本宽度估算易与后续弹幕发生碰撞。
 - **右侧（当前 GPU 彩色渲染 `gpu_render`）**：精准绘制抖音官方彩色 `[捂脸]` 表情与 3D 彩色 Emoji，支持 VIP 胶囊边框以及右下角渐变圆角礼物面板（支持同人连续送礼累加统计）。
 
 ---
@@ -28,7 +28,7 @@
 - **系统**：Windows x64
 - **Python**：3.12（建议 3.10+）
 - **FFmpeg**：将 `ffmpeg` 与 `ffprobe` 加入系统 `PATH`（或在 `configs/global.yml` 的 `executable_tools_path` 中指定路径）
-- **显卡（推荐）**：NVIDIA 显卡与较新驱动（用于 `gpu_render` 硬解硬编与 GPU 合成；无 N 卡可改用 `emoji_dmrender` + `libx264`）
+- **显卡（推荐）**：NVIDIA 显卡与较新驱动（用于 `gpu_render` 硬解硬编与 GPU 合成；无 N 卡可改用 `cpu_render` + `libx264`）
 
 ### 安装步骤
 
@@ -97,7 +97,7 @@ upload_args:
 | `download_args.live.segment` | 录播自动分段时长（秒，如 `3600` / `7200`） |
 | `download_args.live.stream_args.advanced_args.stop_wait_time` | 延迟下播判断秒数，防止主播短暂切流断播 |
 | `download_args.live.danmaku_args.advanced_args.event_tail_window` | 分段边界尾缓冲秒数（`global.yml` 默认 `5` 秒） |
-| `render_args.overlay.engine` | `gpu_render`（默认，GPU 加速）或 `emoji_dmrender`（CPU） |
+| `render_args.overlay.engine` | `gpu_render`（默认，GPU 加速）或 `cpu_render`（CPU） |
 | `render_args.overlay.r2l.speed` | 滚动弹幕基础速度（像素/秒） |
 | `render_args.overlay.slide_right.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
 | `render_args.overlay.slide_right.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |

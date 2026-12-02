@@ -7,8 +7,8 @@ import logging
 import tempfile
 
 from os.path import exists
-from .ffmpeg import RawFFmpegRender
-from .baserender import BaseRender
+from ..core.ffmpeg import RawFFmpegRender
+from ..core.base import BaseRender
 from DMR.utils import *
 
 

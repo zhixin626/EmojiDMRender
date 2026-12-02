@@ -58,7 +58,7 @@ download_args:
 # 弹幕叠加渲染默认参数
 render_args:
   overlay:
-    # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）；无 N 卡改用 emoji_dmrender
+    # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）；无 N 卡改用 cpu_render
     engine: gpu_render
     # 硬件解码：auto（推荐）；无硬解改成 false
     hwaccel: auto

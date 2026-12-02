@@ -14,7 +14,7 @@ from ..utils.dataclass import FileInfo
 from ..utils.utils import format_duration
 from ..utils.gifts_utils import generate_gift_statistics
 from ..utils.session_record import read_last_complete_session
-from ..Render.resolution import decide_session_parts
+from ..Render.core.resolution import decide_session_parts
 
 logger = logging.getLogger(__name__)
 

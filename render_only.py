@@ -1,18 +1,18 @@
 """渲染专用脚本（离线批量）：对文件夹里的视频和同名 JSONL/ASS 渲染或转码。
 
 引擎选择与主管线一致（见 liveevents._check_for_render）：
-  - render_args.overlay.engine 选择 dmrender / emoji_dmrender / gpu_render；
+  - render_args.overlay.engine 选择 assrender / cpu_render / gpu_render；
   - JSONL 由 LayoutCompiler 依次生成每段 RenderPlan，并维护跨段 track；
   - 同名 ASS 仍作为旧文件兼容输入；
   - --emoji / --no-emoji 可强制覆盖配置。
-  - --transcode：弹幕引擎能不烧弹幕重编码时（gpu_render）沿用弹幕版的编码设置，
+  - --transcode：弹幕引擎能不烧弹幕重编码时（gpu_render / cpu_render）沿用弹幕版的编码设置，
     输出与弹幕版同格式、可无损合并；否则使用 render_args.transcode。
 
 用法：
     python render_only.py [--config configs/global.yml] [--input_dir 路径]
                           [--output_dir 路径] [--transcode] [--emoji | --no-emoji]
                           [--minutes 3]
-    --minutes：只渲染前几分钟（仅 gpu_render），用来快速预览字体和弹幕效果。
+    --minutes：只渲染前几分钟（支持 cpu_render / gpu_render），用来快速预览字体和弹幕效果。
 """
 
 import argparse
@@ -59,9 +59,12 @@ def end_progress_line():
 
 
 def console_filter(record):
-    """Warnings, plus the GPU engine's start/end summaries; a log line never
+    """Warnings, plus the GPU/CPU raster engines' start/end summaries; a log line never
     lands on the end of the progress line."""
-    if record.levelno < logging.WARNING and record.name != "DMR.Render.gpu_render":
+    if record.levelno < logging.WARNING and record.name not in (
+        "DMR.Render.engines.gpu_render",
+        "DMR.Render.engines.cpu_render",
+    ):
         return False
     end_progress_line()
     return True
@@ -300,8 +303,8 @@ def main():
         help='只渲染前几分钟用来预览效果，例如 3 或 0.5；仅 GPU 引擎支持',
     )
     emoji_group = parser.add_mutually_exclusive_group()
-    emoji_group.add_argument('--emoji', action='store_true', help='强制使用彩色 emoji 渲染引擎')
-    emoji_group.add_argument('--no-emoji', action='store_true', help='强制使用普通 dmrender 引擎')
+    emoji_group.add_argument('--emoji', action='store_true', help='强制使用 CPU 彩色弹幕渲染引擎 (cpu_render)')
+    emoji_group.add_argument('--no-emoji', action='store_true', help='强制使用普通 ASS 弹幕引擎 (assrender)')
     args = parser.parse_args()
 
     # 控制台只出 WARNING 以上和 GPU 引擎的开始/完成摘要，渲染状态用下面的简洁进度行显示
@@ -340,8 +343,10 @@ def main():
     if not selected:
         print("没有开始渲染。")
         return 0
-    if args.minutes is not None and (args.minutes <= 0 or engine_name != 'gpu_render'):
-        parser.error("--minutes 需要大于 0，且只支持 GPU 渲染引擎（gpu_render）")
+    if args.minutes is not None and (
+        args.minutes <= 0 or engine_name not in ("gpu_render", "cpu_render")
+    ):
+        parser.error("--minutes 需要大于 0，且只支持 gpu_render 或 cpu_render")
     engine = get_engine(engine_name)
     print(f'渲染参数来源: {source} → 渲染引擎: {engine_name}')
     TargetRender = engine.load()
@@ -364,7 +369,7 @@ def main():
         os.makedirs(os.path.dirname(output), exist_ok=True)
 
         label = f'[{seq}/{total}] {os.path.basename(task["video"])}'
-        if engine_name != 'gpu_render':   # GPU 引擎自己打印开始摘要
+        if engine_name not in ('gpu_render', 'cpu_render'):   # GPU/CPU 彩色引擎自己打印开始摘要
             print(f'{label} 开始渲染')
 
         def on_progress(pct, *_, _label=label):
@@ -401,7 +406,7 @@ def main():
                     # 不烧弹幕：用弹幕引擎原样重编码，输出与弹幕版同格式、可无损合并
                     render_kwargs['without_danmaku'] = True
                 elif task['danmaku'].lower().endswith('.jsonl'):
-                    from DMR.Render.layout_compiler import LayoutCompiler
+                    from DMR.Render.layout import LayoutCompiler
                     layout_result = LayoutCompiler(
                         options,
                         engine=engine_name,
@@ -444,8 +449,8 @@ def main():
 
         if status:
             n_ok += 1
-            # GPU 引擎自己会打印“渲染完成”摘要；覆盖原文件时它写的是临时路径
-            if engine_name != 'gpu_render' or output_work is not None:
+            # GPU/CPU 彩色引擎自己会打印“渲染完成”摘要；覆盖原文件时它写的是临时路径
+            if engine_name not in ('gpu_render', 'cpu_render') or output_work is not None:
                 print(f'{label} 完成 → {output}')
         else:
             n_fail += 1

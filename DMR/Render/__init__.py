@@ -21,7 +21,7 @@ from DMR.utils import (
     StreamerInfo,
     atomic_json_dump,
 )
-from .baserender import RenderInputError, RenderStopped
+from .core.base import RenderInputError, RenderStopped
 
 
 @dataclass(frozen=True)
@@ -45,39 +45,54 @@ class RenderEngine:
 
 
 ENGINES = {
-    "dmrender": RenderEngine(".dmrender", "DmRender", "弹幕渲染"),
-    "emoji_dmrender": RenderEngine(
-        ".emoji_dmrender", "EmojiDmRender", "彩色表情渲染", raster=True
-    ),
-    "gpu_render": RenderEngine(
-        ".gpu_render",
-        "GpuRender",
-        "GPU 弹幕渲染",
+    "assrender": RenderEngine(".engines.assrender", "AssRender", "ASS 弹幕渲染"),
+    "cpu_render": RenderEngine(
+        ".engines.cpu_render",
+        "CpuRender",
+        "CPU 彩色弹幕渲染",
         raster=True,
         panel_raster=True,
         plain=True,
-        fallback="emoji_dmrender",
     ),
-    "transcode": RenderEngine(".transcode", "Transcoder", "转码", overlay=False),
+    "gpu_render": RenderEngine(
+        ".engines.gpu_render",
+        "GpuRender",
+        "GPU 彩色弹幕渲染",
+        raster=True,
+        panel_raster=True,
+        plain=True,
+        fallback="cpu_render",
+    ),
+    "transcode": RenderEngine(".engines.transcode", "Transcoder", "转码", overlay=False),
 }
+ENGINE_ALIASES = {
+    "dmrender": "assrender",
+    "emoji_dmrender": "cpu_render",
+}
+_WARNED_ENGINE_ALIASES: set[str] = set()
+
 DEFAULT_ENGINE = next(iter(ENGINES))
-EMOJI_ENGINE = next(
-    name for name, spec in ENGINES.items() if spec.raster and not spec.panel_raster
-)
+CPU_ENGINE = "cpu_render"
+EMOJI_ENGINE = CPU_ENGINE
 TRANSCODE_ENGINE = next(name for name, spec in ENGINES.items() if not spec.overlay)
 RERENDER_ENGINE = "gpu_render"
 
 
 def get_engine(name: str) -> RenderEngine:
+    resolved = ENGINE_ALIASES.get(name, name)
+    if resolved != name and name not in _WARNED_ENGINE_ALIASES:
+        _WARNED_ENGINE_ALIASES.add(name)
+        logging.getLogger(__name__).warning(
+            "渲染引擎名 '%s' 已重命名为 '%s'，请及时更新配置。", name, resolved
+        )
     try:
-        return ENGINES[name]
+        return ENGINES[resolved]
     except (KeyError, TypeError):
         raise ValueError(f'未知渲染引擎：{name}；可用：{", ".join(ENGINES)}') from None
 
 
-from . import dmrender, emoji_dmrender, gpu_render, transcode
-from .layout_compiler import LayoutCompiler
-from .layout_track import LayoutTrackManager
+from .engines import assrender, cpu_render, gpu_render, transcode
+from .layout import LayoutCompiler, LayoutTrackManager
 
 
 class Render():

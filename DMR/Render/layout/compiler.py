@@ -11,10 +11,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from DMR.utils import replace_keywords
-from DMR.utils.text_width import TextMeasurer
 
-from .emoji_width import EmojiWidthMeasurer
-from .layout_models import (
+from ..core.font import AssTextMeasurer, resolve_emoji_font, resolve_font
+from ..core.resolution import resolve_render_canvas
+from ..sprite.factory import PillowText, SpriteFactory, load_pack
+from .models import (
     LayoutState,
     RenderPlan,
     TRACK_R2L,
@@ -22,7 +23,6 @@ from .layout_models import (
     TRACK_SLIDE_RIGHT,
     EVENT_TRACKS,
 )
-from .resolution import resolve_render_canvas
 
 
 SUPPORTED_SCHEMA = 1
@@ -521,11 +521,12 @@ class LayoutCompiler:
         engine_config: dict = None,
     ):
         self.config = layout_config or {}
-        from . import get_engine, DEFAULT_ENGINE
+        from .. import get_engine, DEFAULT_ENGINE
 
         self.engine = engine if engine is not None else DEFAULT_ENGINE
         self.engine_spec = get_engine(self.engine)
         self.engine_config = engine_config or {}
+        self._panel_measurers = {}
 
     def compile(
         self,
@@ -643,14 +644,28 @@ class LayoutCompiler:
         }
         font = dan_render.get("font", "Microsoft YaHei")
         fontsize = int(dan_render.get("fontsize", 36) or 36)
-        text_measurer = TextMeasurer(font, fontsize, bold=True)
-        emoji_measurer = EmojiWidthMeasurer(
-            font=font,
-            fontsize=fontsize,
-            platform=header.get("platform", ""),
-            emoji_pack=self.engine_config.get("emoji_pack"),
-            emoji_font=self.engine_config.get("emoji_font"),
-        )
+        fallback_fonts = self.engine_config.get("fallback_fonts")
+        platform = str(header.get("platform", "") or "")
+        emoji_pack = self.engine_config.get("emoji_pack")
+        pack_dir = emoji_pack or (os.path.join("./emoji_pack", platform) if platform else "./emoji_pack")
+        if self.engine_spec.raster:
+            text_measurer = None
+            emoji_measurer = SpriteFactory(
+                resolve_font(font, True),
+                resolve_emoji_font(self.engine_config.get("emoji_font")),
+                load_pack(pack_dir),
+                fontsize,
+                fallback_fonts=fallback_fonts,
+                layout_engine=self.engine_config.get("layout_engine"),
+            )
+        else:
+            text_measurer = AssTextMeasurer(
+                font,
+                fontsize,
+                bold=True,
+                fallback_fonts=fallback_fonts,
+            )
+            emoji_measurer = None
         style = {
             "font": font,
             "size": fontsize,
@@ -1241,29 +1256,24 @@ class LayoutCompiler:
             }
 
         emoticon = record.get("emoticon") if isinstance(record.get("emoticon"), dict) else None
-        # emoji_dmrender 中所有 VIP 药丸统一由 Pillow 绘制。否则纯文字 VIP
-        # 会走 libass，而带 Emoji 的 VIP 会走 Pillow，产生两套圆角、留白、
-        # 描边透明度和文字基线。普通 dmrender 没有 Pillow 合成阶段，仍走 ASS。
-        is_raster = (
-            self.engine_spec.raster and pill is not None
-        ) or emoji_measurer.is_special(text, emoticon)
-        measure = (
-            (lambda value: emoji_measurer.measure(value, emoticon))
-            if is_raster
-            else text_measurer.measure
-        )
+        is_raster = bool(self.engine_spec.raster and emoji_measurer is not None)
+        if is_raster:
+            measure = lambda value: emoji_measurer.measure_line(value, emoticon)[0]
+        else:
+            measure = text_measurer.measure
         text = self._truncate(text, max_length, measure, width)
         if not text:
             return None
 
-        content_width = max(1, int(measure(text)))
         fontsize = int(dan_render.get("fontsize", 36) or 36)
         if is_raster:
-            content_ascent, content_descent = emoji_measurer.vertical_metrics(
+            content_width, content_ascent, content_descent = emoji_measurer.measure_line(
                 text, emoticon
             )
+            content_width = max(1, int(content_width))
             content_height = content_ascent + content_descent
         else:
+            content_width = max(1, int(measure(text)))
             content_ascent, content_descent = fontsize, 0
             content_height = fontsize
         line_height = max(fontsize, content_height)
@@ -1290,6 +1300,8 @@ class LayoutCompiler:
             }
             if self.engine_config.get("fallback_fonts"):
                 visual["fallback_fonts"] = self.engine_config["fallback_fonts"]
+            if self.engine_config.get("layout_engine"):
+                visual["layout_engine"] = self.engine_config["layout_engine"]
         if pill:
             visual["pill"] = pill
         return {
@@ -1405,33 +1417,52 @@ class LayoutCompiler:
         text_budget = box_width - 2 * text_padding
         name_outline = _pixels(panel_setting("name_border_width"), 0)
         content_outline = _pixels(panel_setting("content_border_width"), 1)
-        measurer = TextMeasurer(font, fontsize, bold=True)
-        name_measurer = measurer
+        fallback_fonts = self.engine_config.get("fallback_fonts")
+        fallback_key = (
+            tuple(fallback_fonts)
+            if isinstance(fallback_fonts, (list, tuple))
+            else fallback_fonts
+        )
         if self.engine_spec.panel_raster:
-            from .sprites import PillowText
-
             pack = emoji_measurer.pack if emoji_measurer is not None else {}
             emoji_font = self.engine_config.get("emoji_font")
-            fallback_fonts = self.engine_config.get("fallback_fonts")
             layout_engine = self.engine_config.get("layout_engine")
-            measurer = PillowText(
-                font,
-                fontsize,
-                content_outline,
-                pack,
-                emoji_font,
-                fallback_fonts,
-                layout_engine,
-            )
-            name_measurer = PillowText(
-                font,
-                fontsize,
-                name_outline,
-                pack,
-                emoji_font,
-                fallback_fonts,
-                layout_engine,
-            )
+
+            def get_panel_measurer(outline_val):
+                key = (
+                    "raster",
+                    font,
+                    fontsize,
+                    outline_val,
+                    emoji_font,
+                    fallback_key,
+                    layout_engine,
+                )
+                cached = self._panel_measurers.get(key)
+                if cached is None:
+                    cached = PillowText(
+                        font,
+                        fontsize,
+                        outline_val,
+                        pack,
+                        emoji_font,
+                        fallback_fonts,
+                        layout_engine,
+                    )
+                    self._panel_measurers[key] = cached
+                return cached
+
+            measurer = get_panel_measurer(content_outline)
+            name_measurer = get_panel_measurer(name_outline)
+        else:
+            key = ("ass", font, fontsize, fallback_key)
+            measurer = self._panel_measurers.get(key)
+            if measurer is None:
+                measurer = AssTextMeasurer(
+                    font, fontsize, bold=True, fallback_fonts=fallback_fonts
+                )
+                self._panel_measurers[key] = measurer
+            name_measurer = measurer
         record = record or {}
         content = str(content or "")
         uname = str(uname or "") or str(record.get("uid", "") or "")

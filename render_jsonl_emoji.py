@@ -415,8 +415,8 @@ def main() -> int:
     os.chdir(PROJECT_ROOT)
     try:
         from DMR.Config import Config
-        from DMR.Render.emoji_dmrender import EmojiDmRender
-        from DMR.Render.layout_compiler import LayoutCompiler
+        from DMR.Render.engines.cpu_render import CpuRender
+        from DMR.Render.layout import LayoutCompiler
         from DMR.utils import FFprobe, VideoInfo
     except ModuleNotFoundError as exc:
         missing = exc.name or "未知模块"
@@ -468,7 +468,7 @@ def main() -> int:
             )
         if args.min_fps is not None:
             render_args["min_fps"] = args.min_fps
-        render_args["engine"] = "emoji_dmrender"
+        render_args["engine"] = "cpu_render"
 
         engine_args = {
             key: value
@@ -477,7 +477,7 @@ def main() -> int:
         }
         compiler = LayoutCompiler(
             render_args,
-            engine="emoji_dmrender",
+            engine="cpu_render",
             engine_config=render_args,
         )
 
@@ -528,7 +528,7 @@ def main() -> int:
                 print(f"{label} 前置状态已计算，不编码视频")
                 continue
 
-            renderer = EmojiDmRender(**engine_args)
+            renderer = CpuRender(**engine_args)
             last_progress = -1
 
             def show_progress(percent: int, *_unused) -> None:

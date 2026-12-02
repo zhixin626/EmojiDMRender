@@ -29,7 +29,7 @@ from typing import Iterator
 import av
 import numpy as np
 
-from .baserender import RenderInputError, RenderStopped
+from ..core.base import RenderInputError, RenderStopped
 
 # A timestamp jump larger than this is a stream reset, not missing media;
 # holding the last frame that long would freeze the video.
