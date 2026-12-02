@@ -41,6 +41,9 @@ _CONTROL_TO_SPACE = {
 _FORMAT_TO_REMOVE = {
     "\u180e",
     "\u200b",
+    "\u200c",
+    "\u200e",
+    "\u200f",
     "\u00ad",
     "\u2060",
     "\ufeff",
@@ -135,21 +138,23 @@ class LayoutCompileResult:
 
 def _build_vip_map(vip_users) -> dict:
     result = {}
+
+    def put(raw_key, raw_color):
+        key = clean_text(raw_key)
+        if key:
+            result[key] = str(raw_color) if raw_color else None
+
     if isinstance(vip_users, dict):
         for uid, color in vip_users.items():
-            result[str(uid)] = str(color) if color else None
+            put(uid, color)
     elif isinstance(vip_users, (list, tuple)):
         for item in vip_users:
             if isinstance(item, dict) and item.get("uid") is not None:
-                result[str(item["uid"])] = (
-                    str(item.get("pill_color")) if item.get("pill_color") else None
-                )
+                put(item["uid"], item.get("pill_color"))
             elif isinstance(item, (list, tuple)) and item:
-                result[str(item[0])] = (
-                    str(item[1]) if len(item) > 1 and item[1] else None
-                )
+                put(item[0], item[1] if len(item) > 1 else None)
             else:
-                result[str(item)] = None
+                put(item, None)
     return result
 
 
@@ -158,7 +163,14 @@ def _normalize_string_list(raw) -> list[str]:
         return []
     if not isinstance(raw, (list, tuple, set)):
         raw = [raw]
-    return [str(value) for value in raw if value not in (None, "")]
+    cleaned = []
+    for value in raw:
+        if value in (None, ""):
+            continue
+        text = clean_text(value)
+        if text:
+            cleaned.append(text)
+    return cleaned
 
 
 def _hex_color(value, default="#FFFFFF") -> str:
