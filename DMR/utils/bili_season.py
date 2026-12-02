@@ -69,6 +69,42 @@ def list_seasons(account: str) -> List[Dict]:
     return season_list
 
 
+def list_zones(account: str) -> List[Dict]:
+    """拉取 B站创作中心当前全部主分区与二级分区 tid 列表。"""
+    cookies = get_cookies(account)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+        "Referer": "https://member.bilibili.com/",
+    }
+    url = "https://member.bilibili.com/x/vupre/web/archive/pre"
+    resp = requests.get(url, headers=headers, cookies=cookies, timeout=10)
+    resp.raise_for_status()
+    payload = resp.json()
+    if payload.get("code") != 0:
+        raise RuntimeError(payload.get("message") or f"获取分区失败: code={payload.get('code')}")
+    typelist = (payload.get("data") or {}).get("typelist") or []
+    zones: List[Dict] = []
+    for parent in typelist:
+        children = [
+            {
+                "id": child["id"],
+                "name": child.get("name", ""),
+                "desc": child.get("desc", ""),
+            }
+            for child in (parent.get("children") or [])
+            if child.get("id") is not None
+        ]
+        zones.append({
+            "id": parent.get("id"),
+            "name": parent.get("name", ""),
+            "children": children,
+        })
+    return zones
+
+
 def get_section_id_from_season(account, season_id: int) -> int:
     """从 seasonId 获取第一个 sectionId"""
     cookies = get_cookies(account)

@@ -120,7 +120,7 @@ from DMR.utils.console_buffer import (
     subscribe as console_subscribe,
     unsubscribe as console_unsubscribe,
 )
-from DMR.utils.bili_season import list_seasons, sync_section_episode_titles
+from DMR.utils.bili_season import list_seasons, list_zones, sync_section_episode_titles
 from DMR.utils.session_record import encode_dt, humanize_dt
 from DMR.Login import CookieManager
 from DMR.EmojiPack import bilibili as emoji_bilibili, douyin as emoji_douyin, douyu as emoji_douyu, common as emoji_common
@@ -160,6 +160,7 @@ class WebApi:
         self.webapp = None
         self.webapp_thread = None
         self.config_dir=config_dir
+        self._bili_zones_cache = None
 
     def login_required(self, f):
         @wraps(f)
@@ -536,6 +537,45 @@ class WebApi:
         @self.login_required
         def cookies_login_status_api(filename):
             return CookieManager.login_status(os.path.basename(filename))
+
+        def _bili_accounts():
+            return [
+                item['filename'][:-len('.json')]
+                for item in CookieManager().list_cookies()
+                if item.get('platform') == 'bilibili' and item.get('filename', '').endswith('.json')
+            ]
+
+        @app.route('/api/bili/zones')
+        @self.login_required
+        def bili_zones_api():
+            accounts = _bili_accounts()
+            if not accounts:
+                return {'ok': False, 'accounts': [], 'message': '请先在下方 Cookie 列表登录一个 B站账号'}
+            req_account = (request.args.get('account') or '').strip()
+            acc = req_account if req_account in accounts else accounts[0]
+            refresh = request.args.get('refresh') in ('1', 'true', 'yes')
+            if self._bili_zones_cache is not None and not refresh and not req_account:
+                return {'ok': True, 'account': acc, 'accounts': accounts, 'zones': self._bili_zones_cache}
+            try:
+                zones = list_zones(acc)
+            except Exception as e:
+                return {'ok': False, 'account': acc, 'accounts': accounts, 'message': f'拉取分区失败: {e}'}
+            self._bili_zones_cache = zones
+            return {'ok': True, 'account': acc, 'accounts': accounts, 'zones': zones}
+
+        @app.route('/api/bili/seasons')
+        @self.login_required
+        def bili_seasons_api():
+            accounts = _bili_accounts()
+            if not accounts:
+                return {'ok': False, 'accounts': [], 'message': '请先在下方 Cookie 列表登录一个 B站账号'}
+            req_account = (request.args.get('account') or '').strip()
+            acc = req_account if req_account in accounts else accounts[0]
+            try:
+                seasons = list_seasons(acc)
+            except Exception as e:
+                return {'ok': False, 'account': acc, 'accounts': accounts, 'message': f'拉取合集失败: {e}'}
+            return {'ok': True, 'account': acc, 'accounts': accounts, 'seasons': seasons}
 
         # ---- 表情包检查：查缺失 -> 前端展示 -> 用户确认后再下载 ----
         EMOJI_PLATFORMS = [
