@@ -69,9 +69,9 @@
         var parentPart = idx >= 0 ? norm.slice(0, idx) : '';
         var pidx = parentPart.lastIndexOf('\\');
         var folderName = pidx >= 0 ? parentPart.slice(pidx + 1) : parentPart;
-        var folderLink = '<a href="javascript:void(0)" title="打开文件夹" onclick=\'openPath(' + JSON.stringify(folderFull) + ',"folder")\' style="color:#4ea1ff;text-decoration:none;">' + escHtml(folderName || folderFull) + '</a>';
-        var fileLink = '<a href="javascript:void(0)" title="用默认播放器打开" onclick=\'openPath(' + JSON.stringify(full) + ',"file")\' style="color:#7fd1ff;text-decoration:none;">' + escHtml(fileName) + '</a>';
-        return folderLink + '\\' + fileLink;
+        var folderLink = '<a href="javascript:void(0)" class="path-folder" title="打开文件夹" onclick=\'openPath(' + JSON.stringify(folderFull) + ',"folder")\'>' + escHtml(folderName || folderFull) + '</a>';
+        var fileLink = '<a href="javascript:void(0)" class="path-file" title="用默认播放器打开" onclick=\'openPath(' + JSON.stringify(full) + ',"file")\'>' + escHtml(fileName) + '</a>';
+        return folderLink + '<span class="path-sep">\\</span>' + fileLink;
     }
 
     // —— 队列渲染小工具 ——
@@ -84,7 +84,7 @@
     }
     // 子分组小标题：内容为空就不显示
     function subBlock(title, inner) {
-        return inner ? `<div style="color:#9ab;font-size:0.82em;margin:8px 0 2px;">${title}</div>` + inner : '';
+        return inner ? `<div style="color:var(--text-muted);font-size:0.82em;margin:8px 0 2px;">${title}</div>` + inner : '';
     }
 
     function renderQueueHtml(q) {

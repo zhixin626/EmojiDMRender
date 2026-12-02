@@ -16,7 +16,8 @@ html[data-theme="amber"] {
     --accent-border: rgba(255, 190, 107, 0.50);
     --secondary-color: #c29c6b;
     --primary-btn-text: #141008;
-    --success-color: #66bb6a;
+    --success-color: #5ec269;
+    --warn-color: #e5a94c;
     --danger-color: #e06666;
     --danger-soft: rgba(224, 102, 102, 0.16);
     --danger-border: rgba(224, 102, 102, 0.45);
@@ -39,7 +40,8 @@ html[data-theme="lavender"] {
     --accent-border: rgba(196, 181, 253, 0.45);
     --secondary-color: #a69bc9;
     --primary-btn-text: #120e1c;
-    --success-color: #66bb6a;
+    --success-color: #5ec269;
+    --warn-color: #e5a94c;
     --danger-color: #e06c75;
     --danger-soft: rgba(224, 108, 117, 0.16);
     --danger-border: rgba(224, 108, 117, 0.45);
@@ -62,7 +64,8 @@ html[data-theme="sage"] {
     --accent-border: rgba(156, 212, 173, 0.45);
     --secondary-color: #8eb39a;
     --primary-btn-text: #0b160e;
-    --success-color: #66bb6a;
+    --success-color: #5ec269;
+    --warn-color: #e5a94c;
     --danger-color: #e06c6c;
     --danger-soft: rgba(224, 108, 108, 0.16);
     --danger-border: rgba(224, 108, 108, 0.45);
@@ -130,7 +133,7 @@ h1, h2, h3 { margin-top: 0; }
 .table-scroll > table { min-width: 100%; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; white-space: nowrap; }
 th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
-th { color: var(--secondary-color); }
+th { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; }
 
 input, textarea, select {
     background-color: var(--input-bg);
@@ -159,15 +162,25 @@ button:hover { opacity: 0.7; }
 .btn-secondary { background-color: var(--secondary-color); }
 
 .status-badge {
-    padding: 4px 8px;
-    border-radius: 4px;
+    padding: 3px 8px;
+    border-radius: 5px;
     font-size: 0.8em;
-    font-weight: bold;
+    font-weight: 600;
 }
-.status-running { background-color: #4caf50; color: white; }
-.status-stopped { background-color: #000000; color: #888888; border: 1px solid #333333; }
-.status-replay  { background-color: #1976d2; color: white; }
-.status-stopping { background-color: #f0a500; color: white; }
+.status-running { background-color: rgba(94, 194, 105, 0.18); color: var(--success-color); border: 1px solid rgba(94, 194, 105, 0.42); }
+.status-stopped { background-color: var(--surface-bg); color: var(--text-muted); border: 1px solid var(--border-color); }
+.status-replay  { background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
+.status-stopping { background-color: rgba(229, 169, 76, 0.18); color: var(--warn-color); border: 1px solid rgba(229, 169, 76, 0.45); }
+
+.path-folder { color: var(--text-muted); text-decoration: none; transition: color 0.15s; }
+.path-folder:hover { color: var(--accent-text); text-decoration: underline; }
+.path-file { color: var(--text-color); text-decoration: none; transition: color 0.15s; }
+.path-file:hover { color: var(--accent-text); text-decoration: underline; }
+.path-sep { color: var(--text-muted); opacity: 0.55; margin: 0 1px; }
+.folder-link { color: var(--text-color); text-decoration: none; cursor: pointer; transition: color 0.15s, border-color 0.15s; border-bottom: 1px dashed transparent; }
+.folder-link:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); text-decoration: none; }
+.folder-heading-link { background: none; border: none; padding: 0; margin: 0; color: var(--text-color); font: inherit; font-weight: bold; cursor: pointer; transition: color 0.15s; }
+.folder-heading-link:hover { color: var(--accent-text); text-decoration: underline; opacity: 1 !important; }
 
 .flash-messages {
     margin-bottom: 20px;

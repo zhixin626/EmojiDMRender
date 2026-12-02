@@ -15,7 +15,7 @@
     gap: 8px;
   }
   .platform-tab {
-    background: #2c2c2c;
+    background: var(--subtle-bg);
     color: var(--text-color);
     border: 1px solid var(--border-color);
     padding: 7px 14px;
@@ -26,11 +26,17 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .platform-tab:hover {
+    background: var(--subtle-hover);
+    border-color: var(--border-strong);
+    opacity: 1;
   }
   .platform-tab.active {
-    background: var(--accent-color);
-    color: #000;
-    border-color: var(--accent-color);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border-color: var(--accent-border);
   }
   .platform-tab .tab-count {
     font-size: 0.8rem;
@@ -356,7 +362,7 @@
         <input id="emoji-search" type="text" placeholder="搜索表情名 / unique / 来源..." autocomplete="off">
         <button id="emoji-search-clear" class="search-clear" type="button" title="清空">×</button>
       </div>
-      <button id="emoji-refresh" class="emoji-refresh-btn" type="button">刷新</button>
+      <button id="emoji-refresh" class="btn-subtle emoji-refresh-btn" type="button">刷新</button>
     </div>
   </div>
 </div>
@@ -364,8 +370,7 @@
 <div class="card" id="pack-card">
   <div class="card-head" style="margin-bottom:12px;">
     <div class="group-title">
-      <button id="btn-open-pack" class="folder-btn" type="button" title="打开文件夹">📁</button>
-      <h2>表情包</h2>
+      <h2><button id="btn-open-pack" class="folder-heading-link" type="button" title="点击打开表情包文件夹">表情包</button></h2>
       <span id="pack-count" class="group-count">加载中...</span>
     </div>
     <div class="btn-row">
@@ -391,8 +396,7 @@
 <div class="card" id="emoticon-card" style="display:none;">
   <div class="card-head" style="margin-bottom:12px;">
     <div class="group-title">
-      <button id="btn-open-emoticon" class="folder-btn" type="button" title="打开文件夹">📁</button>
-      <h2>纯表情(自动缓存)</h2>
+      <h2><button id="btn-open-emoticon" class="folder-heading-link" type="button" title="点击打开纯表情缓存文件夹">纯表情(自动缓存)</button></h2>
       <span id="emoticon-count" class="group-count">加载中...</span>
     </div>
     <div class="btn-row">

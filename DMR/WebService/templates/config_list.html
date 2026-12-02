@@ -5,10 +5,10 @@
     <div class="card-head">
         <h2>Config</h2>
         <div class="btn-row">
-            <button onclick="openUploadHelper('zones')">投稿速查</button>
-            <button id="btn-apply-all" style="display:none;color:#fff;background:#1a8917;border-color:#1a8917;" onclick="applyAll()">全部应用</button>
-            <button id="btn-revert-all" style="display:none;color:#fff;background:#c0392b;border-color:#c0392b;" onclick="revertAll()">全部撤销</button>
-            <button id="btn-defer-all" style="display:none;color:#fff;background:#555;border-color:#555;" onclick="deferAll()">全部忽略</button>
+            <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
+            <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()">全部应用</button>
+            <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()">全部撤销</button>
+            <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()">全部忽略</button>
         </div>
     </div>
 
@@ -32,7 +32,7 @@
 <div class="card">
     <div class="card-head" style="margin-bottom:10px;">
         <h2>Cookie</h2>
-        <div class="btn-row"><button onclick="openLoginDialog()">＋ 新增账号</button></div>
+        <div class="btn-row"><button class="btn-primary" onclick="openLoginDialog()">＋ 新增账号</button></div>
     </div>
     <div class="table-scroll">
     <table>
@@ -369,7 +369,7 @@
                 if (!lines.length) { box.textContent = '无改动（或已应用）。'; return; }
                 box.innerHTML = lines.map(function (l) {
                     var c = '#ccc', bg = 'transparent';
-                    if (l.indexOf('@@') === 0)              { c = '#4ea1ff'; }
+                    if (l.indexOf('@@') === 0)              { c = 'var(--accent-text)'; }
                     else if (l.indexOf('+++') === 0 || l.indexOf('---') === 0) { c = '#888'; }
                     else if (l[0] === '+')                  { c = '#4caf50'; bg = 'rgba(76,175,80,0.12)'; }
                     else if (l[0] === '-')                  { c = '#e05555'; bg = 'rgba(224,85,85,0.12)'; }
@@ -449,10 +449,10 @@
 
 <script>
     var STATUS_META = {
-        'new':      { text: '待应用（新增）',      color: '#1a8917' },
-        'modified': { text: '待应用（修改）',      color: '#e08e00' },
-        'deleted':  { text: '待应用（删除）',      color: '#c00'    },
-        'deferred': { text: '已忽略（重启生效）', color: '#7a8aa0' }
+        'new':      { text: '待应用（新增）',      color: 'var(--success-color)' },
+        'modified': { text: '待应用（修改）',      color: 'var(--warn-color)' },
+        'deleted':  { text: '待应用（删除）',      color: 'var(--danger-color)' },
+        'deferred': { text: '已忽略（重启生效）', color: 'var(--text-muted)' }
     };
 
     var lastConfigs = [];   // 最近一次拉到的配置列表，供「全部应用」取待应用文件名
@@ -471,9 +471,9 @@
         var parentPart = idx >= 0 ? norm.slice(0, idx) : '';
         var pidx = parentPart.lastIndexOf('\\');
         var folderName = pidx >= 0 ? parentPart.slice(pidx + 1) : parentPart;
-        var folderLink = '<a href="javascript:void(0)" title="打开文件夹" onclick=\'openPath(' + JSON.stringify(folderFull) + ',"folder")\' style="color:#4ea1ff;text-decoration:none;">' + esc(folderName || folderFull) + '</a>';
-        var fileLink = '<a href="javascript:void(0)" title="用默认应用打开" onclick=\'openPath(' + JSON.stringify(full) + ',"file")\' style="color:#7fd1ff;text-decoration:none;">' + esc(fileName) + '</a>';
-        return folderLink + '\\' + fileLink;
+        var folderLink = '<a href="javascript:void(0)" class="path-folder" title="打开文件夹" onclick=\'openPath(' + JSON.stringify(folderFull) + ',"folder")\'>' + esc(folderName || folderFull) + '</a>';
+        var fileLink = '<a href="javascript:void(0)" class="path-file" title="用默认应用打开" onclick=\'openPath(' + JSON.stringify(full) + ',"file")\'>' + esc(fileName) + '</a>';
+        return folderLink + '<span class="path-sep">\\</span>' + fileLink;
     }
 
     function buildRow(c) {
@@ -481,7 +481,7 @@
 
         var nameCell = c.exists
             ? pathCell(c.path, c.filename)
-            : '<span style="text-decoration:line-through;color:#c00;">' + esc(c.filename) + '</span>';
+            : '<span style="text-decoration:line-through;color:var(--danger-color);">' + esc(c.filename) + '</span>';
 
         var isPending = (c.status === 'new' || c.status === 'modified' || c.status === 'deleted');
         var isClickable = isPending || c.status === 'deferred';
@@ -493,7 +493,7 @@
         // 应用/撤销/忽略/取消忽略都在弹窗里操作）；「已同步」/「—」没有改动可看，不可点。
         var meta = STATUS_META[c.status];
         var changeText = meta ? ('● ' + meta.text) : ((c.exists && c.enabled) || c.is_global ? '已同步' : '—');
-        var changeColor = meta ? meta.color : '#999';
+        var changeColor = meta ? meta.color : 'var(--text-muted)';
         var changeCell;
         if (isClickable) {
             var attrs = ' data-fn="' + fnAttr + '"';
@@ -510,17 +510,17 @@
         // 「编辑」：直接改磁盘上的 YAML 原文，保存后交给现有的变更检测/查看改动/应用/撤销机制接管，
         // 跟你自己用编辑器改文件效果一样；示例文件不允许改。
         var editOp = (c.exists && c.filename.indexOf('example-') !== 0)
-            ? '<button class="op-edit" data-fn="' + fnAttr + '" style="color:#000;border-color:#4ea1ff;">编辑</button>'
+            ? '<button class="btn-subtle op-edit" data-fn="' + fnAttr + '">编辑</button>'
             : '';
 
-        // global 全局配置：蓝色「● 已启用」(hover 提示必须启用)，无启用/停用开关(隐形占位对齐)，只能重启生效
+        // global 全局配置：随当前主题色标识「● 全局启用」(hover 提示必须启用)，无启用/停用开关(隐形占位对齐)，只能重启生效
         if (c.is_global) {
             var gOps = [];
             if (editOp) gOps.push(editOp);
-            gOps.push('<button disabled style="visibility:hidden;">停用</button>');
-            return '<tr style="background:rgba(78,161,255,0.07);">' +
+            gOps.push('<button class="btn-subtle" disabled style="visibility:hidden;">停用</button>');
+            return '<tr style="background:var(--accent-soft);">' +
                 '<td>' + nameCell + '</td>' +
-                '<td><span title="全局配置必须启用" style="color:#4ea1ff;font-weight:bold;">● 已启用</span></td>' +
+                '<td><span title="全局配置必须启用" style="color:var(--accent-text);font-weight:600;">● 全局启用</span></td>' +
                 '<td>' + changeCell + '</td>' +
                 '<td>' + gOps.join('&nbsp;&nbsp;') + '</td>' +
                 '</tr>';
@@ -529,15 +529,15 @@
         // 启用状态：绿●已启用 / 灰○未启用（指真加载进引擎在跑），磁盘已删的显示 —
         var enableCell = !c.exists ? '—'
             : (c.enabled
-                ? '<span style="color:#1a8917;font-weight:bold;">● 已启用</span>'
-                : '<span style="color:#888;">○ 未启用</span>');
+                ? '<span style="color:var(--success-color);font-weight:600;">● 已启用</span>'
+                : '<span style="color:var(--text-muted);">○ 未启用</span>');
 
         var ops = [];
         if (editOp) ops.push(editOp);
         if (c.exists) {
             ops.push(c.enabled
-                ? '<button class="op-toggle" data-fn="' + fnAttr + '" data-en="0" style="color:#000;border-color:#dc3545;">停用</button>'
-                : '<button class="op-toggle" data-fn="' + fnAttr + '" data-en="1" style="color:#000;border-color:#4caf50;">启用</button>');
+                ? '<button class="btn-subtle op-toggle" data-fn="' + fnAttr + '" data-en="0">停用</button>'
+                : '<button class="btn-subtle op-toggle" data-fn="' + fnAttr + '" data-en="1">启用</button>');
         }
 
         return '<tr>' +
@@ -683,26 +683,26 @@
         'unknown':  '未知',
     };
     var COOKIE_STATUS_META = {
-        'valid':         { text: '有效',     color: '#1a8917' },
-        'expiring_soon': { text: '即将过期', color: '#e08e00' },
-        'expired':       { text: '已过期',   color: '#c00'    },
-        'unknown':       { text: '未知',     color: '#888'    },
+        'valid':         { text: '有效',     color: 'var(--success-color)' },
+        'expiring_soon': { text: '即将过期', color: 'var(--warn-color)' },
+        'expired':       { text: '已过期',   color: 'var(--danger-color)' },
+        'unknown':       { text: '未知',     color: 'var(--text-muted)' },
     };
 
     function fmtTime(ts) {
         if (!ts) return '未知';
         var d = new Date(ts * 1000);
         return '<div style="white-space:nowrap;">' + d.toLocaleDateString() + '</div>' +
-               '<div style="white-space:nowrap;color:#999;">' + d.toLocaleTimeString() + '</div>';
+               '<div style="white-space:nowrap;color:var(--text-muted);">' + d.toLocaleTimeString() + '</div>';
     }
 
     function buildCookieRow(c) {
         var meta = COOKIE_STATUS_META[c.status] || COOKIE_STATUS_META['unknown'];
-        var statusCell = '<span style="white-space:nowrap;color:' + meta.color + ';font-weight:bold;">● ' + meta.text + '</span>';
+        var statusCell = '<span style="white-space:nowrap;color:' + meta.color + ';font-weight:600;">● ' + meta.text + '</span>';
 
         var opsCell;
-        var renewBtn = '<button class="op-renew" data-fn="' + esc(c.filename) + '">更新</button>';
-        var loginBtn = '<button class="op-login" data-fn="' + esc(c.filename) + '" data-platform="' +
+        var renewBtn = '<button class="btn-subtle op-renew" data-fn="' + esc(c.filename) + '">更新</button>';
+        var loginBtn = '<button class="btn-subtle op-login" data-fn="' + esc(c.filename) + '" data-platform="' +
             esc(c.platform) + '" data-account="' + esc(c.account) + '">重新登录</button>';
         // 只有能真正延长有效期的平台才显示“更新”：B站（刷新令牌）、斗鱼（LTP0 换票）。
         // A站/抖音没有续期接口，到期只能重新登录。

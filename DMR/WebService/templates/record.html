@@ -28,7 +28,7 @@
             <tbody>
                 {% for task in recording_tasks %}
                 <tr>
-                    <td>{{ task.name }}</td>
+                    <td>{% if task.output_dir %}<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath({{ task.output_dir | tojson }},"folder")'>{{ task.name }}</a>{% else %}{{ task.name }}{% endif %}</td>
                     <td>{{ task.platform }}</td>
                     <td><a href="{{ task.url }}" target="_blank">链接</a></td>
                     <td><span class="status-badge status-{{ 'running' if task.status == 1 else ('replay' if task.status == 2 else ('stopping' if task.status == 3 else 'stopped')) }}">{{ '录制中' if task.status == 1 else ('回放中' if task.status == 2 else ('等待确认下播' if task.status == 3 else '未开播')) }}</span></td>
@@ -36,16 +36,16 @@
                     <td>
                         <div class="btn-row">
                         {% if task.status == 1 %}
-                        <button onclick="taskCmd('{{ task.name }}','segment')" class="btn-sm">分段</button>
-                        <button onclick="openOffline('{{ task.name }}')" class="btn-sm">下播</button>
+                        <button onclick="taskCmd('{{ task.name }}','segment')" class="btn-subtle btn-sm">分段</button>
+                        <button onclick="openOffline('{{ task.name }}')" class="btn-subtle btn-sm">下播</button>
                         {% elif task.status == 2 %}
-                        <button onclick="taskCmd('{{ task.name }}','force_live')" class="btn-sm">开播</button>
+                        <button onclick="taskCmd('{{ task.name }}','force_live')" class="btn-subtle btn-sm">开播</button>
                         {% elif task.status == 3 %}
-                        <button onclick="taskCmd('{{ task.name }}','offline')" class="btn-sm">直接下播</button>
+                        <button onclick="taskCmd('{{ task.name }}','offline')" class="btn-subtle btn-sm">直接下播</button>
                         {% else %}
-                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-sm">立即检测</button>
+                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-subtle btn-sm">立即检测</button>
                         {% endif %}
-                        <button onclick="openStatusInfo('{{ task.name }}')" class="btn-sm">详情</button>
+                        <button onclick="openStatusInfo('{{ task.name }}')" class="btn-subtle btn-sm">详情</button>
                         </div>
                     </td>
                 </tr>
@@ -338,9 +338,9 @@
         holding:'挂起', render_failed:'渲染失败',
     };
     const PIPE_COLOR = {
-        rendering:'#4ea1ff', uploading:'#4ea1ff', merging:'#4ea1ff', cleaning:'#888',
-        ready:'#4caf50', uploaded:'#4caf50', merged:'#4caf50', cleaned:'#888',
-        holding:'#e90', render_failed:'#c00',
+        rendering:'var(--accent-text)', uploading:'var(--accent-text)', merging:'var(--accent-text)', cleaning:'var(--text-muted)',
+        ready:'var(--success-color)', uploaded:'var(--success-color)', merged:'var(--success-color)', cleaned:'var(--text-muted)',
+        holding:'var(--warn-color)', render_failed:'var(--danger-color)',
     };
     // 状态弹窗：打开后定时轮询 json 记录；内容签名没变就不重建 DOM，避免选不中文字
     let _siTask = null, _siTimer = null, _siSig = '';
@@ -460,16 +460,16 @@
         let html = '<div class="btn-row">';
         if (status === 1) {
             html += `
-                <button onclick="taskCmd('${name}','segment')" class="btn-sm">分段</button>
-                <button onclick="openOffline('${name}')" class="btn-sm">下播</button>`;
+                <button onclick="taskCmd('${name}','segment')" class="btn-subtle btn-sm">分段</button>
+                <button onclick="openOffline('${name}')" class="btn-subtle btn-sm">下播</button>`;
         } else if (status === 2) {
-            html += `<button onclick="taskCmd('${name}','force_live')" class="btn-sm">开播</button>`;
+            html += `<button onclick="taskCmd('${name}','force_live')" class="btn-subtle btn-sm">开播</button>`;
         } else if (status === 3) {
-            html += `<button onclick="taskCmd('${name}','offline')" class="btn-sm">直接下播</button>`;
+            html += `<button onclick="taskCmd('${name}','offline')" class="btn-subtle btn-sm">直接下播</button>`;
         } else {
-            html += `<button onclick="checkLiveNow(this,'${name}')" class="btn-sm">立即检测</button>`;
+            html += `<button onclick="checkLiveNow(this,'${name}')" class="btn-subtle btn-sm">立即检测</button>`;
         }
-        html += `<button onclick="openStatusInfo('${name}')" class="btn-sm">详情</button>`;
+        html += `<button onclick="openStatusInfo('${name}')" class="btn-subtle btn-sm">详情</button>`;
         html += '</div>';
         return html;
     }
@@ -529,8 +529,11 @@
                         tasks.forEach(task => {
                             const statusClass = task.status === 1 ? 'status-running' : (task.status === 2 ? 'status-replay' : (task.status === 3 ? 'status-stopping' : 'status-stopped'));
                             const statusText = task.status === 1 ? '录制中' : (task.status === 2 ? '回放中' : (task.status === 3 ? '等待确认下播' : '未开播'));
+                            const nameHtml = task.output_dir
+                                ? `<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath(${JSON.stringify(task.output_dir)},"folder")'>${task.name}</a>`
+                                : task.name;
                             html += `<tr>
-                                <td>${task.output_dir ? `<button title="打开文件夹" onclick='openPath(${JSON.stringify(task.output_dir)},"folder")' style="background:none;border:none;cursor:pointer;font-size:16px;margin-right:6px;padding:0;vertical-align:middle;">📁</button>` : ''}${task.name}</td>
+                                <td>${nameHtml}</td>
                                 <td>${task.platform}</td>
                                 <td><a href="${task.url}" target="_blank">链接</a></td>
                                 <td><span class="status-badge ${statusClass}">${statusText}</span></td>
