@@ -156,7 +156,7 @@ def _build_vip_map(vip_users) -> dict:
 def _compile_patterns(raw) -> list[re.Pattern]:
     if not raw:
         return []
-    if isinstance(raw, str):
+    if not isinstance(raw, (list, tuple, set)):
         raw = [raw]
     return [re.compile(str(value)) for value in raw]
 
@@ -1235,7 +1235,10 @@ class LayoutCompiler:
             return None
         if any(pattern.search(content) for pattern in keyword_patterns):
             return None
-        if any(pattern.fullmatch(uname) for pattern in username_patterns):
+        if any(
+            pattern.fullmatch(uname) or (uid and pattern.fullmatch(uid))
+            for pattern in username_patterns
+        ):
             return None
 
         template = dan_render.get("template")
