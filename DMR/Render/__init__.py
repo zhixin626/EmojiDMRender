@@ -350,9 +350,7 @@ class Render():
                     if key != 'engine' and key not in layout_keys
                 }
                 if not engine.raster:
-                    for key in (
-                        'emoji_pack', 'emoji_font', 'min_fps',
-                    ):
+                    for key in ('emoji_font', 'min_fps'):
                         target_args.pop(key, None)
 
                 events_path = getattr(video, 'dm_file_id', None)

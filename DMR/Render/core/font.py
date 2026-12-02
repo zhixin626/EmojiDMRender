@@ -17,7 +17,6 @@ from .log import format_hms, note_issue
 log = logging.getLogger("dmr.render.font")
 
 CALIB = 0.747
-DEFAULT_LAYOUT_ENGINE = "auto"
 RUN_CACHE_LIMIT = 8192
 CP_CACHE_LIMIT = 8192
 
@@ -145,17 +144,6 @@ def find_font(family: str, bold: bool) -> str | None:
         return None
 
 
-def missing_fonts(values) -> list[str]:
-    """Fallback-chain entries that are neither a file nor an installed family."""
-    if isinstance(values, str):
-        values = [item.strip() for item in values.split(",")]
-    return [
-        str(value)
-        for value in values or ()
-        if not os.path.isfile(str(value)) and not find_font(str(value), True)
-    ]
-
-
 def resolve_font(family: str, bold: bool) -> str:
     """Resolve an ASS font family to a local font file."""
     if family and os.path.isfile(str(family)):
@@ -240,6 +228,8 @@ def resolve_emoji_font(value: str | None) -> str:
     """Resolve an emoji font path or family, with a system fallback."""
     if not value:
         return DEFAULT_EMOJI_FONT
+    if os.name == "nt" and str(value).strip().lower() == "segoe ui emoji":
+        return DEFAULT_EMOJI_FONT
     render_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     extensions = ("", ".ttf", ".ttc", ".otf")
     directories = (
@@ -273,18 +263,9 @@ def resolve_emoji_font(value: str | None) -> str:
     return DEFAULT_EMOJI_FONT
 
 
-def resolve_layout_engine(value: str | None) -> str:
-    """Select RAQM when explicitly/automatically available, otherwise BASIC."""
-    requested = str(value or DEFAULT_LAYOUT_ENGINE).upper()
-    if requested not in {"AUTO", "RAQM", "BASIC"}:
-        raise ValueError(f"未知 layout_engine: {value}")
-    if requested == "BASIC":
-        return "BASIC"
-    if features.check("raqm"):
-        return "RAQM"
-    if requested == "RAQM":
-        log.warning("Pillow raqm 不可用，回退到 BASIC 排版。")
-    return "BASIC"
+def resolve_layout_engine() -> str:
+    """Use RAQM when available, otherwise fall back to BASIC."""
+    return "RAQM" if features.check("raqm") else "BASIC"
 
 
 @lru_cache(maxsize=512)
@@ -451,7 +432,6 @@ class FontChain:
         self,
         primary_path: str,
         pixel_size: int,
-        fallback_fonts=None,
         layout_engine: str = "BASIC",
         emoji_prefer_font_basename: str | None = None,
     ):
@@ -475,25 +455,6 @@ class FontChain:
         self._cp_cache: dict[int, Any] = {}
         self._run_cache: dict[str, list[tuple[Any, str]]] = {}
         self._preferred_emoji_font = None
-
-        fallback_values: list[str] = []
-        if isinstance(fallback_fonts, str):
-            fallback_values = [
-                item.strip() for item in fallback_fonts.split(",") if item.strip()
-            ]
-        elif fallback_fonts:
-            fallback_values = [str(item).strip() for item in fallback_fonts if str(item).strip()]
-
-        for value in fallback_values:
-            try:
-                path = value
-                if not os.path.isfile(path):
-                    path = find_font(path, True)
-                    if not path:
-                        continue
-                self._append_font_path(path)
-            except (OSError, ValueError, TypeError) as error:
-                log.warning("字体回退不可用 '%s': %s", value, error)
 
         if self.emoji_prefer_font_basename:
             self._ensure_preferred_emoji_font()
@@ -642,7 +603,6 @@ class AssTextMeasurer:
         fontsize: float,
         bold: bool = True,
         calib: float = CALIB,
-        fallback_fonts=None,
         cache_limit: int = 50000,
     ):
         self.fontsize = int(fontsize)
@@ -654,7 +614,6 @@ class AssTextMeasurer:
         self.chain = FontChain(
             primary_path,
             px,
-            fallback_fonts=fallback_fonts,
             layout_engine="BASIC",
             emoji_prefer_font_basename="seguiemj.ttf" if os.name == "nt" else None,
         )

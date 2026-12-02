@@ -68,8 +68,6 @@ def draw_panel(
     height: int,
     pack=None,
     emoji_font=None,
-    fallback_fonts=None,
-    layout_engine=None,
 ) -> Image.Image:
     """Draw a panel from configured nodes; outlines form one outer contour."""
     from .factory import PillowText
@@ -129,8 +127,6 @@ def draw_panel(
             node["outline"],
             images,
             emoji_font or visual.get("emoji_font"),
-            fallback_fonts=fallback_fonts or visual.get("fallback_fonts"),
-            layout_engine=layout_engine or visual.get("layout_engine"),
         )
         factory = text.factory
         for index, line in enumerate(str(node["text"]).split("\n") or [""]):

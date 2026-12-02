@@ -270,14 +270,11 @@ render_args:
     # 以下参数适用于 gpu_render 与 cpu_render
     # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
     min_fps: 30
-    # 指定平台表情包目录；留空按 JSONL 内平台字段自动使用 ./emoji_pack/<platform>
-    emoji_pack: ~
-    # 指定彩色 Emoji 字体路径（如 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf）；~ 自动查找
-    emoji_font: ~
-    # 主字体缺字时（韩文、泰文、特殊符号等）依次回退查找的系统字体列表
-    fallback_fonts: [Malgun Gothic, Yu Gothic, Leelawadee UI, Nirmala UI, Segoe UI, Segoe UI Symbol, Cambria Math, Gadugi]
-    # Pillow 文字排版引擎：basic（默认较快，中英日韩够用）/ raqm（阿拉伯文/泰文等复杂脚本）/ auto
-    layout_engine: auto
+    # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji 实现开箱即用）：
+    #   - 填 Segoe UI Emoji 或留空（~）：自动使用系统自带 Emoji 字体（Windows 为 seguiemj.ttf）
+    #   - 想要更好看的彩色/3D 样式，可自行下载 NotoColorEmoji.ttf 或 Noto-3D-128.ttf 放到 fonts/ 目录后，
+    #     填 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf
+    emoji_font: Segoe UI Emoji
 
     # 顶部从右向左滚动弹幕轨道
     r2l:

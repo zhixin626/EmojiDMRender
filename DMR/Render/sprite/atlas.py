@@ -16,7 +16,6 @@ from DMR.EmojiPack.common import EmoticonStore
 from ..core.encoding import resolve_encoding
 from ..core.font import (
     _DRAW_CONTEXT,
-    missing_fonts,
     resolve_emoji_font,
     resolve_font,
     resolve_layout_engine,
@@ -87,8 +86,6 @@ def build_atlas(
     stop_check=None,
     pack_dir=None,
     emoji_font=None,
-    fallback_fonts=None,
-    layout_engine=None,
     source=None,
 ):
     """Build cached YUV+Alpha sprite planes from a RenderPlan."""
@@ -122,7 +119,6 @@ def build_atlas(
             width = max(1, int(bounds.get("width", 1)))
             height = max(1, int(bounds.get("height", 1)))
             style = visual.get("style") or {}
-            effective_fallback_fonts = fallback_fonts or visual.get("fallback_fonts")
             image_pack = {}
             for token, asset in (visual.get("images") or {}).items():
                 key = str(token).strip("[]").lower()
@@ -135,8 +131,6 @@ def build_atlas(
                     height,
                     platform_pack,
                     emoji_font,
-                    effective_fallback_fonts,
-                    layout_engine,
                 )
                 arrays = rgba_to_yuv(image)
             else:
@@ -145,16 +139,10 @@ def build_atlas(
                 bold = bool(style.get("bold", False))
                 size = float(style["size"])
                 font_name = resolve_font(family, bold)
-                fallback_key = tuple(effective_fallback_fonts or ())
-                effective_layout_engine = resolve_layout_engine(
-                    layout_engine or visual.get("layout_engine")
-                )
                 factory_key = (
                     font_name,
                     emoji_name,
                     size,
-                    fallback_key,
-                    effective_layout_engine,
                 )
                 if factory_key not in factories:
                     factories[factory_key] = SpriteFactory(
@@ -162,8 +150,6 @@ def build_atlas(
                         emoji_name,
                         platform_pack,
                         size,
-                        fallback_fonts=effective_fallback_fonts,
-                        layout_engine=effective_layout_engine,
                     )
                 sprite = factories[factory_key].get_sprite(
                     visual.get("text", ""),
@@ -367,13 +353,10 @@ def log_render_start(
             for font in names:
                 if font and font not in fonts:
                     fonts.append(font)
-        layout = resolve_layout_engine(kwargs.get("layout_engine"))
+        layout = resolve_layout_engine()
         emoji = os.path.basename(resolve_emoji_font(kwargs.get("emoji_font")))
         lines.append(
             f"  字体：{'、'.join(fonts) or '默认'}；emoji {emoji}；排版 {layout}"
             + ("（不支持肤色和组合 emoji，只画基础 emoji）" if layout == "BASIC" else "")
         )
-        missing = missing_fonts(kwargs.get("fallback_fonts"))
-        if missing:
-            lines.append(f"  回退链里找不到，已跳过：{'、'.join(missing)}")
     target_logger.info("\n".join(lines))

@@ -1085,11 +1085,7 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
         platform = kwargs.get("platform") or detect_platform(
             getattr(video, "dm_file_id", None) or plan_source
         )
-        pack = (
-            pathlib.Path(kwargs["emoji_pack"])
-            if kwargs.get("emoji_pack")
-            else pathlib.Path("emoji_pack") / platform
-        )
+        pack = pathlib.Path("emoji_pack") / platform
         atlas = build_atlas(
             render_plan,
             platform=platform,
@@ -1097,8 +1093,6 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
             stop_check=lambda: check_stop(stop_event),
             pack_dir=str(pack),
             emoji_font=kwargs.get("emoji_font"),
-            fallback_fonts=kwargs.get("fallback_fonts"),
-            layout_engine=kwargs.get("layout_engine"),
             source=getattr(video, "dm_file_id", None),
         )
     check_stop(stop_event)

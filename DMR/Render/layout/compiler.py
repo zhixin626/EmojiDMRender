@@ -642,10 +642,8 @@ class LayoutCompiler:
         }
         font = dan_render.get("font", "Microsoft YaHei")
         fontsize = int(dan_render.get("fontsize", 36) or 36)
-        fallback_fonts = self.engine_config.get("fallback_fonts")
         platform = str(header.get("platform", "") or "")
-        emoji_pack = self.engine_config.get("emoji_pack")
-        pack_dir = emoji_pack or (os.path.join("./emoji_pack", platform) if platform else "./emoji_pack")
+        pack_dir = os.path.join("./emoji_pack", platform) if platform else "./emoji_pack"
         if self.engine_spec.raster:
             text_measurer = None
             emoji_measurer = SpriteFactory(
@@ -653,15 +651,12 @@ class LayoutCompiler:
                 resolve_emoji_font(self.engine_config.get("emoji_font")),
                 load_pack(pack_dir),
                 fontsize,
-                fallback_fonts=fallback_fonts,
-                layout_engine=self.engine_config.get("layout_engine"),
             )
         else:
             text_measurer = AssTextMeasurer(
                 font,
                 fontsize,
                 bold=True,
-                fallback_fonts=fallback_fonts,
             )
             emoji_measurer = None
         style = {
@@ -1297,10 +1292,6 @@ class LayoutCompiler:
                 "ascent": content_ascent,
                 "descent": content_descent,
             }
-            if self.engine_config.get("fallback_fonts"):
-                visual["fallback_fonts"] = self.engine_config["fallback_fonts"]
-            if self.engine_config.get("layout_engine"):
-                visual["layout_engine"] = self.engine_config["layout_engine"]
         if pill:
             visual["pill"] = pill
         return {
@@ -1415,16 +1406,9 @@ class LayoutCompiler:
         text_budget = box_width - 2 * text_padding
         name_outline = _pixels(panel_setting("name_border_width"), 0)
         content_outline = _pixels(panel_setting("content_border_width"), 1)
-        fallback_fonts = self.engine_config.get("fallback_fonts")
-        fallback_key = (
-            tuple(fallback_fonts)
-            if isinstance(fallback_fonts, (list, tuple))
-            else fallback_fonts
-        )
         if self.engine_spec.raster:
             pack = emoji_measurer.pack if emoji_measurer is not None else {}
             emoji_font = self.engine_config.get("emoji_font")
-            layout_engine = self.engine_config.get("layout_engine")
 
             def get_panel_measurer(outline_val):
                 key = (
@@ -1433,8 +1417,6 @@ class LayoutCompiler:
                     fontsize,
                     outline_val,
                     emoji_font,
-                    fallback_key,
-                    layout_engine,
                 )
                 cached = self._panel_measurers.get(key)
                 if cached is None:
@@ -1444,8 +1426,6 @@ class LayoutCompiler:
                         outline_val,
                         pack,
                         emoji_font,
-                        fallback_fonts,
-                        layout_engine,
                     )
                     self._panel_measurers[key] = cached
                 return cached
@@ -1453,11 +1433,11 @@ class LayoutCompiler:
             measurer = get_panel_measurer(content_outline)
             name_measurer = get_panel_measurer(name_outline)
         else:
-            key = ("ass", font, fontsize, fallback_key)
+            key = ("ass", font, fontsize)
             measurer = self._panel_measurers.get(key)
             if measurer is None:
                 measurer = AssTextMeasurer(
-                    font, fontsize, bold=True, fallback_fonts=fallback_fonts
+                    font, fontsize, bold=True
                 )
                 self._panel_measurers[key] = measurer
             name_measurer = measurer
@@ -1598,8 +1578,6 @@ class LayoutCompiler:
                 node["line_height"] = line_height
             if self.engine_config.get("emoji_font"):
                 visual["emoji_font"] = self.engine_config["emoji_font"]
-            if self.engine_config.get("fallback_fonts"):
-                visual["fallback_fonts"] = self.engine_config["fallback_fonts"]
         return {
             "id": event_id,
             "track": track,

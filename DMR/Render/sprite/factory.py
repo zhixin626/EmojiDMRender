@@ -121,16 +121,13 @@ class SpriteFactory:
         emoji_font: str,
         pack: dict[str, str],
         font_size: float,
-        fallback_fonts=None,
-        layout_engine: str | None = None,
     ):
         self.font_size = float(font_size)
         correction = max(1, int(round(font_size * SCALE)))
-        self.layout_engine = resolve_layout_engine(layout_engine)
+        self.layout_engine = resolve_layout_engine()
         self.font_chain = FontChain(
             text_font,
             correction,
-            fallback_fonts=fallback_fonts,
             layout_engine=self.layout_engine,
         )
         self.text_font = self.font_chain.primary_font
@@ -608,16 +605,12 @@ class PillowText:
         outline: float = 0,
         pack=None,
         emoji_font=None,
-        fallback_fonts=None,
-        layout_engine=None,
     ):
         self.factory = SpriteFactory(
             resolve_font(font, True),
             resolve_emoji_font(emoji_font),
             pack or {},
             size,
-            fallback_fonts=fallback_fonts,
-            layout_engine=layout_engine,
         )
         self.outline = outline
 
