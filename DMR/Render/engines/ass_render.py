@@ -277,7 +277,7 @@ def render_plan_to_ass(
 
     lines = [
         "[Script Info]",
-        "Title: DMR RenderPlan",
+        "Title: EmojiDMRender RenderPlan",
         "ScriptType: v4.00+",
         "Collisions: Normal",
         f"PlayResX: {int(width)}",
