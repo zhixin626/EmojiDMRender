@@ -153,12 +153,12 @@ def _build_vip_map(vip_users) -> dict:
     return result
 
 
-def _compile_patterns(raw) -> list[re.Pattern]:
+def _normalize_string_list(raw) -> list[str]:
     if not raw:
         return []
     if not isinstance(raw, (list, tuple, set)):
         raw = [raw]
-    return [re.compile(str(value)) for value in raw]
+    return [str(value) for value in raw if value not in (None, "")]
 
 
 def _hex_color(value, default="#FFFFFF") -> str:
@@ -678,8 +678,10 @@ class LayoutCompiler:
             ),
         }
         vip_map = _build_vip_map(dan_render.get("vip_users"))
-        keyword_patterns = _compile_patterns(dan_render.get("filter_keywords"))
-        username_patterns = _compile_patterns(dan_render.get("filter_users"))
+        filter_keywords = [
+            kw.lower() for kw in _normalize_string_list(dan_render.get("filter_keywords"))
+        ]
+        filter_users = set(_normalize_string_list(dan_render.get("filter_users")))
         raw_includes = self.config.get("include_events")
         included_events = (
             {str(value) for value in raw_includes}
@@ -740,8 +742,8 @@ class LayoutCompiler:
                 dan_render=context["dan_render"],
                 style=context["style"],
                 vip_map=context["vip_map"],
-                keyword_patterns=context["keyword_patterns"],
-                username_patterns=context["username_patterns"],
+                filter_keywords=context["filter_keywords"],
+                filter_users=context["filter_users"],
                 text_measurer=context["text_measurer"],
                 emoji_measurer=context["emoji_measurer"],
                 scroll_vertical_gap=_pixels(
@@ -974,8 +976,8 @@ class LayoutCompiler:
         dan_render: dict,
         style: dict,
         vip_map: dict,
-        keyword_patterns: list,
-        username_patterns: list,
+        filter_keywords: list[str],
+        filter_users: set[str],
         text_measurer,
         emoji_measurer,
         scroll_vertical_gap: float,
@@ -990,8 +992,8 @@ class LayoutCompiler:
             dan_render=dan_render,
             style=style,
             vip_map=vip_map,
-            keyword_patterns=keyword_patterns,
-            username_patterns=username_patterns,
+            filter_keywords=filter_keywords,
+            filter_users=filter_users,
             text_measurer=text_measurer,
             emoji_measurer=emoji_measurer,
             scroll_vertical_gap=scroll_vertical_gap,
@@ -1220,8 +1222,8 @@ class LayoutCompiler:
         dan_render,
         style,
         vip_map,
-        keyword_patterns,
-        username_patterns,
+        filter_keywords,
+        filter_users,
         text_measurer,
         emoji_measurer,
         scroll_vertical_gap,
@@ -1233,12 +1235,10 @@ class LayoutCompiler:
             content = content or f"{uname} 进入直播间"
         if not content:
             return None
-        if any(pattern.search(content) for pattern in keyword_patterns):
+        content_lower = content.lower()
+        if any(kw in content_lower for kw in filter_keywords):
             return None
-        if any(
-            pattern.fullmatch(uname) or (uid and pattern.fullmatch(uid))
-            for pattern in username_patterns
-        ):
+        if uname in filter_users or (uid and uid in filter_users):
             return None
 
         template = dan_render.get("template")
