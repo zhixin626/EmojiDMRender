@@ -57,16 +57,17 @@
           .power-dropdown {
             display: none;
             position: absolute; top: 100%; right: 0; margin-top: 6px;
-            background: var(--card-bg, #1e1e1e); border: 1px solid var(--border-color, #333);
+            min-width: 98px;
+            background: var(--card-bg, #1a1918); border: 1px solid var(--border-color, #333);
             border-radius: 8px; padding: 6px; z-index: 100;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.45);
           }
-          /* 下拉项为文字预留统一宽度。 */
+          /* 下拉项占满下拉框宽度并文字居中。 */
           .power-dropdown .power-item {
             display: flex; align-items: center; justify-content: center;
-            box-sizing: border-box; height: 34px; width: 68px;
-            padding: 0 10px; margin: 0; background: none; border: none; border-radius: 6px;
-            font-family: inherit; font-size: 0.95rem; font-weight: bold; white-space: nowrap;
+            box-sizing: border-box; height: 34px; width: 100%;
+            padding: 0 12px; margin: 0; background: none; border: none; border-radius: 6px;
+            font-family: inherit; font-size: 0.92rem; font-weight: bold; white-space: nowrap;
             color: var(--accent-color); text-decoration: none; cursor: pointer; transition: background 0.15s;
           }
           .power-dropdown .power-item:hover { background: rgba(255,255,255,0.1); text-decoration: none; opacity: 1 !important; }
@@ -76,14 +77,14 @@
           .power-sep {
             height: 1px;
             background: var(--border-color, #333);
-            margin: 4px 2px 5px;
+            margin: 5px 2px;
           }
           .theme-picker {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
-            padding: 4px 2px 2px;
+            gap: 10px;
+            padding: 6px 8px 4px;
           }
           .theme-dot {
             width: 16px;

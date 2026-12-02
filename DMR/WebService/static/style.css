@@ -134,6 +134,13 @@ h1, h2, h3 { margin-top: 0; }
 table { width: 100%; border-collapse: collapse; margin-top: 10px; white-space: nowrap; }
 th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border-color); }
 th { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; }
+.table-scroll tbody tr:hover { background-color: rgba(255, 255, 255, 0.025); }
+.col-left { text-align: left; }
+.col-center { text-align: center; }
+.col-right { text-align: right; }
+.col-right .btn-row { justify-content: flex-end; }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; transition: color 0.15s; }
+.th-sort:hover { color: var(--accent-text); }
 
 input, textarea, select {
     background-color: var(--input-bg);
@@ -526,11 +533,11 @@ h2 > span { display: inline-block; }
 
     /* 表头隐藏；能点击排序的表头保留成一排小按钮 */
     .card .table-scroll thead { display: none; }
-    .card .table-scroll thead:has(th[onclick]) { display: block; margin-bottom: 8px; }
+    .card .table-scroll thead:has(th:has(.th-sort)) { display: block; margin-bottom: 8px; }
     .card .table-scroll thead tr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    .card .table-scroll thead tr::before { content: '排序'; color: #888; font-size: 0.85rem; margin-right: 2px; }
+    .card .table-scroll thead tr::before { content: '排序'; color: var(--text-muted); font-size: 0.85rem; margin-right: 2px; }
     .card .table-scroll thead th { display: none; }
-    .card .table-scroll thead th[onclick] {
+    .card .table-scroll thead th:has(.th-sort) {
         display: inline-block; padding: 3px 10px; border: 1px solid var(--border-color);
         border-radius: 999px; font-size: 0.85rem; font-weight: normal; white-space: nowrap;
     }
@@ -542,6 +549,9 @@ h2 > span { display: inline-block; }
         position: relative; padding: 4px 0 4px 5.2em; border: none; min-height: 1.6em;
         overflow-wrap: anywhere; word-break: normal;
     }
+    .card .table-scroll td.col-center,
+    .card .table-scroll td.col-right { text-align: left; }
+    .card .table-scroll td.col-right .btn-row { justify-content: flex-start; }
     .card .table-scroll td::before {
         content: attr(data-label);
         position: absolute; left: 0; top: 4px; width: 4.8em;

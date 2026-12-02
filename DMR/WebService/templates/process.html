@@ -78,8 +78,8 @@
     // 已完成子集统一表格：任务 + 文件
     function rowsTaskFile(rows) {
         if (!rows || !rows.length) return '';
-        let h = '<table><thead><tr><th>任务</th><th>文件</th></tr></thead><tbody>';
-        rows.forEach(r => { h += `<tr><td>${escHtml(r.task)}</td><td>${pathCell(r.path)}</td></tr>`; });
+        let h = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th></tr></thead><tbody>';
+        rows.forEach(r => { h += `<tr><td class="col-left">${escHtml(r.task)}</td><td class="col-left">${pathCell(r.path)}</td></tr>`; });
         return h + '</tbody></table>';
     }
     // 子分组小标题：内容为空就不显示
@@ -91,11 +91,11 @@
         q = q || {}; let act = '';
         const a = q.active || [];
         if (a.length) {
-            act = '<table><thead><tr><th>任务</th><th>视频</th><th>输出</th><th>模式</th><th>状态</th></tr></thead><tbody>';
+            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">视频</th><th class="col-left">输出</th><th class="col-center">模式</th><th class="col-center">状态</th></tr></thead><tbody>';
             a.forEach(t => {
-                let s = t.status === 'waiting' ? '<span style="color:#666">等待中...</span>'
+                let s = t.status === 'waiting' ? '<span style="color:var(--text-muted)">等待中...</span>'
                       : (t.progress ? `渲染中 ${t.progress}` : '渲染中...');
-                act += `<tr><td>${escHtml(t.task)}</td><td>${pathCell(t.video_path)}</td><td>${pathCell(t.output_path)}</td><td>${escHtml(t.mode)}</td><td>${s}</td></tr>`;
+                act += `<tr><td class="col-left">${escHtml(t.task)}</td><td class="col-left">${pathCell(t.video_path)}</td><td class="col-left">${pathCell(t.output_path)}</td><td class="col-center">${escHtml(t.mode)}</td><td class="col-center">${s}</td></tr>`;
             });
             act += '</tbody></table>';
         }
@@ -112,13 +112,13 @@
         q = q || {}; let act = '';
         const a = q.active || [];
         if (a.length) {
-            act = '<table><thead><tr><th>任务</th><th>文件</th><th>上传至</th><th>进度/信息</th><th>操作</th></tr></thead><tbody>';
+            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-left">上传至</th><th class="col-center">进度/信息</th><th class="col-right">操作</th></tr></thead><tbody>';
             a.forEach(t => {
                 const files = (t.files || []).map(f => `<div>${pathCell(f.path)}</div>`).join('');
-                let info = t.status === 'waiting' ? '<span style="color:#666">等待中...</span>'
+                let info = t.status === 'waiting' ? '<span style="color:var(--text-muted)">等待中...</span>'
                     : (t.progress ? `上传中 ${t.progress}` : '上传中...');
-                act += `<tr><td>${escHtml(t.task)}</td><td>${files}</td><td>${escHtml(t.account)} (${escHtml(t.engine)})</td><td>${info}</td>` +
-                       `<td><button onclick="stopUploadTask('${t.uuid}')" style="background-color:#dc3545;">停止</button></td></tr>`;
+                act += `<tr><td class="col-left">${escHtml(t.task)}</td><td class="col-left">${files}</td><td class="col-left">${escHtml(t.account)} (${escHtml(t.engine)})</td><td class="col-center">${info}</td>` +
+                       `<td class="col-right"><button class="btn-danger" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
             });
             act += '</tbody></table>';
         }
@@ -127,11 +127,11 @@
 
     function cleanQueueHtml(rows) {
         if (!rows || !rows.length) return '';
-        let h = '<table><thead><tr><th>文件</th><th>操作</th><th>剩余时间</th></tr></thead><tbody>';
+        let h = '<table><thead><tr><th class="col-left">文件</th><th class="col-center">操作</th><th class="col-right">剩余时间</th></tr></thead><tbody>';
         rows.forEach(t => {
             const files = (t.files || []).map(f => `<div>${pathCell(f)}</div>`).join('');
-            h += `<tr><td>${files}</td><td>${escHtml(t.method)}</td>` +
-                 `<td class="remaining-time" data-execute-at="${t.execute_at}" style="color:#888;font-size:0.85em;"></td></tr>`;
+            h += `<tr><td class="col-left">${files}</td><td class="col-center">${escHtml(t.method)}</td>` +
+                 `<td class="col-right remaining-time" data-execute-at="${t.execute_at}" style="color:var(--text-muted);font-size:0.85em;"></td></tr>`;
         });
         return h + '</tbody></table>';
     }

@@ -16,10 +16,10 @@
     <table>
         <thead>
             <tr>
-                <th>文件名</th>
-                <th>启用状态</th>
-                <th>变更状态</th>
-                <th>操作</th>
+                <th class="col-left">文件名</th>
+                <th class="col-center">启用状态</th>
+                <th class="col-center">变更状态</th>
+                <th class="col-right">操作</th>
             </tr>
         </thead>
         <tbody id="config-tbody">
@@ -38,11 +38,11 @@
     <table>
         <thead>
             <tr>
-                <th>平台</th>
-                <th>账号</th>
-                <th>过期时间</th>
-                <th>状态</th>
-                <th>操作</th>
+                <th class="col-left">平台</th>
+                <th class="col-left">账号</th>
+                <th class="col-center">过期时间</th>
+                <th class="col-center">状态</th>
+                <th class="col-right">操作</th>
             </tr>
         </thead>
         <tbody id="cookies-tbody">
@@ -513,16 +513,14 @@
             ? '<button class="btn-subtle op-edit" data-fn="' + fnAttr + '">编辑</button>'
             : '';
 
-        // global 全局配置：随当前主题色标识「● 全局启用」(hover 提示必须启用)，无启用/停用开关(隐形占位对齐)，只能重启生效
+        // global 全局配置：随当前主题色标识「● 全局启用」(hover 提示必须启用)，无启用/停用开关，只能重启生效
         if (c.is_global) {
-            var gOps = [];
-            if (editOp) gOps.push(editOp);
-            gOps.push('<button class="btn-subtle" disabled style="visibility:hidden;">停用</button>');
+            var gOpsHtml = editOp ? ('<div class="btn-row">' + editOp + '</div>') : '';
             return '<tr style="background:var(--accent-soft);">' +
-                '<td>' + nameCell + '</td>' +
-                '<td><span title="全局配置必须启用" style="color:var(--accent-text);font-weight:600;">● 全局启用</span></td>' +
-                '<td>' + changeCell + '</td>' +
-                '<td>' + gOps.join('&nbsp;&nbsp;') + '</td>' +
+                '<td class="col-left">' + nameCell + '</td>' +
+                '<td class="col-center"><span title="全局配置必须启用" style="color:var(--accent-text);font-weight:600;">● 全局启用</span></td>' +
+                '<td class="col-center">' + changeCell + '</td>' +
+                '<td class="col-right">' + gOpsHtml + '</td>' +
                 '</tr>';
         }
 
@@ -541,10 +539,10 @@
         }
 
         return '<tr>' +
-            '<td>' + nameCell + '</td>' +
-            '<td>' + enableCell + '</td>' +
-            '<td>' + changeCell + '</td>' +
-            '<td>' + (ops.join('&nbsp;&nbsp;') || '') + '</td>' +
+            '<td class="col-left">' + nameCell + '</td>' +
+            '<td class="col-center">' + enableCell + '</td>' +
+            '<td class="col-center">' + changeCell + '</td>' +
+            '<td class="col-right">' + (ops.length ? '<div class="btn-row">' + ops.join('') + '</div>' : '') + '</td>' +
             '</tr>';
     }
 
@@ -707,19 +705,19 @@
         // 只有能真正延长有效期的平台才显示“更新”：B站（刷新令牌）、斗鱼（LTP0 换票）。
         // A站/抖音没有续期接口，到期只能重新登录。
         if (c.platform === 'bilibili' || c.platform === 'douyu') {
-            opsCell = '<span style="white-space:nowrap;">' + loginBtn + ' ' + renewBtn + '</span>';
+            opsCell = '<div class="btn-row">' + loginBtn + renewBtn + '</div>';
         } else if (c.browser_login) {
-            opsCell = loginBtn;
+            opsCell = '<div class="btn-row">' + loginBtn + '</div>';
         } else {
             opsCell = '—';
         }
 
         return '<tr>' +
-            '<td style="white-space:nowrap;">' + esc(PLATFORM_META[c.platform] || c.platform) + '</td>' +
-            '<td style="white-space:nowrap;">' + esc(c.account) + '</td>' +
-            '<td>' + fmtTime(c.expires_at) + '</td>' +
-            '<td>' + statusCell + '</td>' +
-            '<td>' + opsCell + '</td>' +
+            '<td class="col-left" style="white-space:nowrap;">' + esc(PLATFORM_META[c.platform] || c.platform) + '</td>' +
+            '<td class="col-left" style="white-space:nowrap;">' + esc(c.account) + '</td>' +
+            '<td class="col-center">' + fmtTime(c.expires_at) + '</td>' +
+            '<td class="col-center">' + statusCell + '</td>' +
+            '<td class="col-right">' + opsCell + '</td>' +
             '</tr>';
     }
 
