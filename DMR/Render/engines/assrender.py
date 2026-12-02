@@ -69,21 +69,24 @@ def _panel_shape(node: dict) -> str:
     height = float(node.get("height", 0) or 0)
     radius = max(0.0, float(node.get("radius", 0) or 0))
     shape = node.get("shape")
+    kappa = 0.5522847498
     if shape == "round_top":
         radius = min(radius, height, width / 2)
+        k = kappa * radius
         return (
             f"m {radius:g} 0 l {width - radius:g} 0 "
-            f"b {width:g} 0 {width:g} 0 {width:g} {radius:g} "
+            f"b {width - radius + k:g} 0 {width:g} {radius - k:g} {width:g} {radius:g} "
             f"l {width:g} {height:g} l 0 {height:g} l 0 {radius:g} "
-            f"b 0 0 0 0 {radius:g} 0"
+            f"b 0 {radius - k:g} {radius - k:g} 0 {radius:g} 0"
         )
     if shape == "round_bottom":
         radius = min(radius, height, width / 2)
+        k = kappa * radius
         return (
             f"m 0 0 l {width:g} 0 l {width:g} {height - radius:g} "
-            f"b {width:g} {height:g} {width:g} {height:g} "
+            f"b {width:g} {height - radius + k:g} {width - radius + k:g} {height:g} "
             f"{width - radius:g} {height:g} l {radius:g} {height:g} "
-            f"b 0 {height:g} 0 {height:g} 0 {height - radius:g} l 0 0"
+            f"b {radius - k:g} {height:g} 0 {height - radius + k:g} 0 {height - radius:g} l 0 0"
         )
     return f"m 0 0 l {width:g} 0 l {width:g} {height:g} l 0 {height:g}"
 
@@ -235,10 +238,12 @@ def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
             result.append(
                 _dialogue(t0, t1, R2L_BACKGROUND_LAYER, tags, pill_path)
             )
-            text_offset = max(0.0, pad)
+            text_offset_x = height / 2.0
+            text_offset_y = max(0.0, pad)
         else:
-            text_offset = 0.0
-        tags = text_tags + _position_tag(first, second, text_offset, 0)
+            text_offset_x = 0.0
+            text_offset_y = 0.0
+        tags = text_tags + _position_tag(first, second, text_offset_x, text_offset_y)
         result.append(
             _dialogue(
                 t0,
