@@ -1,7 +1,7 @@
 """渲染专用脚本（离线批量）：对文件夹里的视频和同名 JSONL/ASS 渲染或转码。
 
 引擎选择与主管线一致（见 liveevents._check_for_render）：
-  - render_args.overlay.engine 选择 assrender / cpu_render / gpu_render；
+  - render_args.overlay.engine 选择 ass_render / cpu_render / gpu_render；
   - JSONL 由 LayoutCompiler 依次生成每段 RenderPlan，并维护跨段 track；
   - 同名 ASS 仍作为旧文件兼容输入；
   - --emoji / --no-emoji 可强制覆盖配置。
@@ -304,7 +304,7 @@ def main():
     )
     emoji_group = parser.add_mutually_exclusive_group()
     emoji_group.add_argument('--emoji', action='store_true', help='强制使用 CPU 彩色弹幕渲染引擎 (cpu_render)')
-    emoji_group.add_argument('--no-emoji', action='store_true', help='强制使用普通 ASS 弹幕引擎 (assrender)')
+    emoji_group.add_argument('--no-emoji', action='store_true', help='强制使用普通 ASS 弹幕引擎 (ass_render)')
     args = parser.parse_args()
 
     # 控制台只出 WARNING 以上和 GPU 引擎的开始/完成摘要，渲染状态用下面的简洁进度行显示

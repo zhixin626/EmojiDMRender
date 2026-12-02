@@ -211,10 +211,10 @@ render_args:
   # 弹幕叠加渲染：先由 LayoutCompiler 将 JSONL 编译为排版计划，再交由渲染后端合成
   overlay:
     # 渲染引擎：
-    #   assrender：纯 libass 传统文字字幕渲染（不支持彩色图片表情）
+    #   ass_render：纯 libass 传统文字字幕渲染（不支持彩色图片表情）
     #   cpu_render：CPU 合成彩色表情、Emoji 与圆角面板（无 N 卡可用，视觉与 gpu_render 一致）
     #   gpu_render：NVDEC 硬解 + CuPy GPU 合成 + NVENC 编码（推荐，需 N 卡，可在 global.yml 中启用）
-    engine: assrender
+    engine: ass_render
     # 输出目录；留空（~）自动放到“<原视频目录>（弹幕版）”
     output_dir: ~
     # 输出文件名模板；留空沿用原视频文件名并追加（弹幕版）

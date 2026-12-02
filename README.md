@@ -27,11 +27,11 @@
 
 ### 2. 传统 ASS 渲染 vs 彩色光栅渲染对比
 
-以下截图截取自同一段真实抖音直播录像与 `.jsonl` 弹幕的同帧对比：左侧为传统 ASS 字幕渲染（`assrender`），右侧为当前 GPU 彩色渲染（`gpu_render`）。
+以下截图截取自同一段真实抖音直播录像与 `.jsonl` 弹幕的同帧对比：左侧为传统 ASS 字幕渲染（`ass_render`），右侧为当前 GPU 彩色渲染（`gpu_render`）。
 
 ![传统 ASS 渲染与当前 GPU 彩色渲染真实对比](assets/render-compare.jpg)
 
-- **左侧（传统 ASS `assrender`）**：`[捂脸]` 等平台表情退化为纯方括号文本，Unicode Emoji（`🐢` `😆` `😭`）退化为单色线框符号。
+- **左侧（传统 ASS `ass_render`）**：`[捂脸]` 等平台表情退化为纯方括号文本，Unicode Emoji（`🐢` `😆` `😭`）退化为单色线框符号。
 - **右侧（彩色光栅 `gpu_render` / `cpu_render`）**：精准绘制抖音官方彩色 `[捂脸]` 表情与 3D 彩色 Emoji，支持无接缝合并外轮廓的渐变圆角卡片。
 
 ---
@@ -42,7 +42,7 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **`gpu_render`**（推荐） | NVDEC 硬解 → CuPy GPU 合成 → NVENC 硬编 | 完整支持 | 常规 **8.1x** / 高密度 **7.0x** | 极低（均值 **6.9%–8.5%**，峰值 ~32%） | **综合最佳**：弹幕合成与视频编解码全在显卡完成，大幅降低 CPU 负载，显著减少整机发热与风扇噪音，速度最快且音画零差（0.00s）。需 NVIDIA 显卡。 |
 | **`cpu_render`** | FFmpeg 解码 → CPU NumPy NV12 合成 → FFmpeg 编码 | 与 `gpu_render` **100% 一致** | 常规 **4.3x** / 高密度 **2.4x** | 较高（均值 12%–13%，峰值 **62%–74%**） | **无 N 卡高清替代**：复用同一套贴图图集，视觉效果与 `gpu_render` 完全一致；但高弹幕密度时 CPU 计算与内存带宽开销大、速度明显慢于 GPU 引擎。 |
-| **`assrender`** | `RenderPlan` 导出 `.ass` → FFmpeg + libass 烧录 | 仅纯色文字与矢量框（无彩色表情 / 无 3D Emoji） | 常规 **8.3x** / 高密度 **6.7x** | 较低（均值 10%–12%，峰值 ~30%） | **轻量低门槛**：对硬件要求最低、无需独立 GPU 合成（搭配硬件编码时速度很快），适合只需传统文字弹幕或对画质特性要求不高的场景。 |
+| **`ass_render`** | `RenderPlan` 导出 `.ass` → FFmpeg + libass 烧录 | 仅纯色文字与矢量框（无彩色表情 / 无 3D Emoji） | 常规 **8.3x** / 高密度 **6.7x** | 较低（均值 10%–12%，峰值 ~30%） | **轻量低门槛**：对硬件要求最低、无需独立 GPU 合成（搭配硬件编码时速度很快），适合只需传统文字弹幕或对画质特性要求不高的场景。 |
 
 > 以上倍速与占用数据来自同一台设备（RTX 4070 Ti SUPER、1920×1080 @ 60fps、抖音直播录像 `hevc_nvenc -b:v 6M` + `aac 128K`）的 1 小时常规分段与 30 分钟高密度（1,073 条事件含 329 条礼物）对比实测。
 
@@ -123,7 +123,7 @@ upload_args:
 | `download_args.live.segment` | 录播自动分段时长（秒，如 `3600` / `7200`） |
 | `download_args.live.stream_args.advanced_args.stop_wait_time` | 延迟下播判断秒数，防止主播短暂切流断播 |
 | `download_args.live.danmaku_args.advanced_args.event_tail_window` | 分段边界尾缓冲秒数（`global.yml` 默认 `5` 秒） |
-| `render_args.overlay.engine` | `gpu_render`（默认，GPU 彩色）、`cpu_render`（CPU 彩色）或 `assrender`（传统 ASS） |
+| `render_args.overlay.engine` | `gpu_render`（默认，GPU 彩色）、`cpu_render`（CPU 彩色）或 `ass_render`（传统 ASS） |
 | `render_args.overlay.r2l.speed` | 滚动弹幕基础速度（像素/秒） |
 | `render_args.overlay.slide_right.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
 | `render_args.overlay.slide_right.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |
@@ -166,7 +166,7 @@ DMR/
 │   ├── core/            # 统一字体回退（FontChain/FontLink/系统扫描）、分辨率、FFmpeg 封装与日志
 │   ├── layout/          # 弹幕排版编译器（LayoutCompiler）与跨段轨道衔接
 │   ├── sprite/          # 贴图工厂（SpriteFactory）、圆角卡片绘制与图集打包
-│   └── engines/         # 渲染后端：gpu_render / cpu_render / assrender / transcode
+│   └── engines/         # 渲染后端：gpu_render / cpu_render / ass_render / transcode
 ├── Merger/              # 同分辨率分段无损拼接与超长自动切分
 ├── Uploader/            # B站 Web 接口（biliwebapi）与 AcFun 投稿
 ├── Cleaner/             # 延迟移动、删除与移入回收站

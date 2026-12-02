@@ -45,7 +45,7 @@ class RenderEngine:
 
 
 ENGINES = {
-    "assrender": RenderEngine(".engines.assrender", "AssRender", "ASS 弹幕渲染"),
+    "ass_render": RenderEngine(".engines.ass_render", "AssRender", "ASS 弹幕渲染"),
     "cpu_render": RenderEngine(
         ".engines.cpu_render",
         "CpuRender",
@@ -78,7 +78,7 @@ def get_engine(name: str) -> RenderEngine:
         raise ValueError(f'未知渲染引擎：{name}；可用：{", ".join(ENGINES)}') from None
 
 
-from .engines import assrender, cpu_render, gpu_render, transcode
+from .engines import ass_render, cpu_render, gpu_render, transcode
 from .layout import LayoutCompiler, LayoutTrackManager
 
 
