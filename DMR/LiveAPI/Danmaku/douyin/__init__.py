@@ -217,30 +217,37 @@ class Douyin:
     heartbeat = b':\x02hb'
     heartbeatInterval = 10
 
-    def __init__(self, dm_cookie_path: str = None) -> None:
+    def __init__(self, douyin_cookies: str = None, **kwargs) -> None:
+        del kwargs
         self.headers = {}
         self._using_login_cookie = False
         self._room_id = ''
         self._gift_tracker = _GiftDeltaTracker()
-        self._set_identity(dm_cookie_path)
+        self._set_identity(douyin_cookies)
 
-    def _set_identity(self, dm_cookie_path: str = None) -> None:
-        if not dm_cookie_path:
+    def _set_identity(self, douyin_cookies: str = None) -> None:
+        if not douyin_cookies or str(douyin_cookies).strip().lower() == 'none':
             self.headers = douyin_utils.get_headers()
             self._using_login_cookie = False
-            logger.info("[*] 正在使用游客身份获取抖音弹幕")
+            logger.warning(
+                "[*] 未配置抖音 douyin_cookies，当前为游客身份，"
+                "可能导致弹幕拉取不全、画质不高、连接频繁断开。"
+            )
             return
 
         try:
-            if dm_cookie_path.endswith('.json'):
-                cookies = load_cookie_dict(dm_cookie_path)
+            if douyin_cookies.endswith('.json'):
+                cookies = load_cookie_dict(douyin_cookies)
             else:
-                cookies = cookiestr2dict(dm_cookie_path)
+                cookies = cookiestr2dict(douyin_cookies)
             self.headers = douyin_utils.get_headers(extra_cookies=cookies)
             self._using_login_cookie = True
-            logger.info("[*] 正在使用 %s 的cookies获取抖音弹幕", dm_cookie_path)
+            logger.info("[*] 正在使用 %s 的cookies获取抖音弹幕", douyin_cookies)
         except Exception as e:
-            logger.exception("解析抖音cookies错误: %s, 使用游客身份.", e)
+            logger.warning(
+                "解析抖音cookies错误(%s)，当前将使用游客身份，可能导致弹幕拉取不全或连接频繁断开.",
+                e,
+            )
             self.headers = douyin_utils.get_headers()
             self._using_login_cookie = False
 

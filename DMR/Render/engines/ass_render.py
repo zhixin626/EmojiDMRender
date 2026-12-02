@@ -13,6 +13,7 @@ from os.path import exists
 
 from DMR.utils import *
 from ..core.base import BaseRender
+from ..core.encoding import resolve_encoding
 from ..core.ffmpeg import RawFFmpegRender
 from ..core.geometry import path_to_ass, rounded_rect_path
 from ..core.resolution import resolve_render_canvas
@@ -320,29 +321,30 @@ class AssRender(BaseRender):
 
     def __init__(
         self,
-        hwaccel,
-        vencoder: str,
-        vencoder_args: list,
-        aencoder: str,
-        aencoder_args: list,
-        output_resize: str,
+        video_codec: str = "h265",
+        video_bitrate: str = "6M",
+        use_gpu_encode: bool = True,
+        audio_mode: str = "aac",
+        audio_bitrate: str = "320K",
         rescale_to_1080p: bool = False,
         rescale_orientation: str = "auto",
         ffmpeg: str = None,
         debug=False,
         **kwargs,
     ):
-        hwaccel_value = "auto" if hwaccel is True else str(hwaccel)
-        self.hwaccel_args = (
-            ["-hwaccel", hwaccel_value]
-            if hwaccel not in (None, False, "", "false", "off", "none")
-            else []
+        enc = resolve_encoding(
+            video_codec=video_codec,
+            video_bitrate=video_bitrate,
+            use_gpu_encode=use_gpu_encode,
+            audio_mode=audio_mode,
+            audio_bitrate=audio_bitrate,
+            allow_copy=False,
         )
-        self.vencoder = vencoder
-        self.vencoder_args = vencoder_args
-        self.aencoder = aencoder
-        self.aencoder_args = aencoder_args
-        self.output_resize = output_resize
+        self.hwaccel_args = enc.hwaccel_args
+        self.vencoder = enc.vencoder
+        self.vencoder_args = enc.vencoder_args
+        self.aencoder = enc.aencoder
+        self.aencoder_args = enc.aencoder_args
         self.rescale_to_1080p = bool(rescale_to_1080p)
         self.rescale_orientation = rescale_orientation
         self.ffmpeg = ffmpeg if ffmpeg else ToolsList.get("ffmpeg")
@@ -362,22 +364,7 @@ class AssRender(BaseRender):
         canvas_resolution=None,
     ):
         ffmpeg_args = [self.ffmpeg, "-y", *self.hwaccel_args]
-        if self.output_resize:
-            if "x" in str(self.output_resize):
-                scale_args = ["-s", self.output_resize]
-            else:
-                w, h = FFprobe.get_resolution(video)
-                if not (h and w):
-                    self.logger.warning(
-                        "获取视频 %s 分辨率失败，将使用默认分辨率 1920x1080.", video
-                    )
-                    w, h = 1920, 1080
-                scale = float(self.output_resize)
-                scale_args = ["-s", f"{int(w * scale)}x{int(h * scale)}"]
-        elif not self.rescale_to_1080p:
-            scale_args = ["-noautoscale"]
-        else:
-            scale_args = []
+        scale_args = [] if self.rescale_to_1080p else ["-noautoscale"]
 
         danmaku = escape_sub(danmaku)
         filter_name = "-vf"

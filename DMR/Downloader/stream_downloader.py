@@ -396,7 +396,8 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
                                      description=description,
                                      width=self.width,
                                      height=self.height,
-                                     danmaku_args=self.danmaku_args)   # 弹幕全部参数(格式/连接/高级/四类型)都在这里
+                                     danmaku_args=self.danmaku_args,
+                                     stream_option=self.stream_option)   # 弹幕参数与拉流 Cookie 共享 stream_option
         if self.video:
             self.downloader = downloader_class(
                 stream_url=stream_url,

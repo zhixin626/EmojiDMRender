@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 from DMR.EmojiPack.common import EmoticonStore
 
+from ..core.encoding import resolve_encoding
 from ..core.font import (
     _DRAW_CONTEXT,
     missing_fonts,
@@ -324,14 +325,6 @@ class EventScanner:
         return visible
 
 
-def _arg_value(args, name: str) -> str | None:
-    args = list(args or [])
-    for flag, value in zip(args[::2], args[1::2]):
-        if str(flag).lstrip("-").split(":")[0] == name:
-            return str(value)
-    return None
-
-
 def log_render_start(
     target_logger, video, source, plan, frame_rate, duration, kwargs, label: str = ""
 ) -> None:
@@ -352,12 +345,18 @@ def log_render_start(
         lines.append(f"  时长：{format_hms(duration)}{note}")
     canvas = kwargs.get("canvas_resolution") or getattr(video, "resolution", None)
     size = f"{canvas[0]}x{canvas[1]}，" if canvas else ""
-    vbit = _arg_value(kwargs.get("vencoder_args"), "b")
-    abit = _arg_value(kwargs.get("aencoder_args"), "b")
+    enc = resolve_encoding(
+        video_codec=kwargs.get("video_codec", "h265"),
+        video_bitrate=kwargs.get("video_bitrate", "6M"),
+        use_gpu_encode=kwargs.get("use_gpu_encode", True),
+        audio_mode=kwargs.get("audio_mode", "aac"),
+        audio_bitrate=kwargs.get("audio_bitrate", "320K"),
+        gpu_only=(label != "CPU"),
+    )
     lines.append(
-        f"  输出：{size}{frame_rate:g} 帧；视频 {kwargs.get('vencoder', 'hevc_nvenc')}"
-        f"{' ' + vbit if vbit else ''}；音频 {kwargs.get('aencoder', 'copy')}"
-        f"{' ' + abit if abit else ''}"
+        f"  输出：{size}{frame_rate:g} 帧；视频 {enc.vencoder}"
+        f"{' ' + enc.video_bitrate if enc.video_bitrate else ''}；音频 {enc.aencoder}"
+        f"{' ' + enc.audio_bitrate if enc.audio_bitrate else ''}"
     )
     if plan and not kwargs.get("without_danmaku"):
         fonts = []

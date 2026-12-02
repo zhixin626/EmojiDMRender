@@ -175,10 +175,10 @@ class Bilibili(DMAPI):
         )
         async with aiohttp.ClientSession(headers=Bilibili.headers) as session:
             uid=0 # 游客身份
-            cookie_path = kwargs.get('dm_cookie_path')
-            if cookie_path:
+            cookie_path = kwargs.get('bilibili_cookies')
+            if cookie_path and str(cookie_path).strip().lower() != 'none':
                 try:
-                    with open(cookie_path, 'r') as f:
+                    with open(cookie_path, 'r', encoding='utf-8') as f:
                         cookies_list = json.load(f).get('cookie_info', {}).get('cookies', [])
                     target_keys = {'SESSDATA', 'bili_jct', 'DedeUserID'}
                     cookie_dict = {c['name']: c['value'] for c in cookies_list if c.get('name') in target_keys}
@@ -186,12 +186,20 @@ class Bilibili(DMAPI):
                     uid = int(cookie_dict['DedeUserID'])  # 登录身份
                     logger.info(f"[*] 正在使用 {cookie_path} 的cookies获取b站弹幕")
                 except FileNotFoundError:
-                    logger.info(f"[*] 警告：找不到 Cookie 文件 {cookie_path}，将使用游客身份获取弹幕")
+                    logger.warning(
+                        f"[*] 找不到 B站 cookie 文件 {cookie_path}，当前为游客身份获取弹幕，"
+                        "可能导致弹幕拉取不全、用户名脱敏或连接频繁断开。"
+                    )
                 except Exception as e:
-                    logger.info(f"[*] 解析 Cookie 出错: {e}，将使用游客身份")
+                    logger.warning(
+                        f"[*] 解析 B站 Cookie 出错({e})，当前为游客身份获取弹幕，"
+                        "可能导致弹幕拉取不全、用户名脱敏或连接频繁断开。"
+                    )
             else:
-                # 如果没传参数，直接打印
-                logger.info("[*] 未配置 dm_cookie_path，将使用游客身份获取b站弹幕")
+                logger.warning(
+                    "[*] 未配置 B站 bilibili_cookies，当前为游客身份获取弹幕，"
+                    "可能导致弹幕拉取不全、用户名脱敏或连接频繁断开。"
+                )
 
             current_cookie = Bilibili.headers.get('cookie', '')
             # 2025-06-28 B站新风控需要cookies中存在buvid3

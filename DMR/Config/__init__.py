@@ -234,6 +234,35 @@ class Config():
         except Exception:
             return True
 
+    @staticmethod
+    def validate_upload_cookies(replay_config: dict) -> List[str]:
+        """校验已启用自动上传任务的上传 Cookie 是否存在，返回缺失提示列表。"""
+        if not replay_config:
+            return []
+        common_args = replay_config.get('common_event_args') or {}
+        if not common_args.get('auto_upload'):
+            return []
+
+        upload_args = replay_config.get('upload_args') or {}
+        missing: List[str] = []
+        for video_type, targets in upload_args.items():
+            if not targets:
+                continue
+            target_list = targets if isinstance(targets, list) else [targets]
+            for idx, item in enumerate(target_list):
+                if not isinstance(item, dict):
+                    continue
+                target = item.get('target', 'bilibili')
+                cookies = str(item.get('cookies') or '').strip()
+                account = str(item.get('account') or '').strip()
+                cookie_path = cookies or (f'.login_info/{account}.json' if account else '')
+                label = f'{video_type}[{idx}]({target})'
+                if not cookie_path:
+                    missing.append(f'{label}: 未配置 cookies 或 account')
+                elif not os.path.isfile(cookie_path):
+                    missing.append(f'{label}: 找不到 Cookie 文件 {cookie_path}')
+        return missing
+
     # ---- 变更检测 / 查看改动 / 撤销 / 推迟（用户手动应用，不再自动热重载）----
     def _state_entry(self, path, *, taskname, status, enabled, exists, is_global=False):
         """统一构造一条配置状态记录（path 用绝对路径，供网页显示/打开）。"""

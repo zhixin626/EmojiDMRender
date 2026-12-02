@@ -50,6 +50,7 @@ class DanmakuDownloader:
         output: str,
         segment: float,
         danmaku_args: dict = None,
+        stream_option: dict = None,
         description: str = "",
         width: int = 1920,
         height: int = 1080,
@@ -65,7 +66,7 @@ class DanmakuDownloader:
         self.url = url
         self.output = output
         self.segment = segment
-        self.dm_stream_option = da.get("stream_option") or {}
+        self.dm_stream_option = stream_option or {}
         self.dm_auto_restart = adv.get("dm_auto_restart", 300)
 
         raw_types = da.get("record_types")

@@ -1,4 +1,5 @@
 from .base import BaseRender, RenderInputError, RenderStopped
+from .encoding import ResolvedEncoding, parse_bitrate, resolve_encoding
 from .ffmpeg import RawFFmpegRender
 from .geometry import (
     BEZIER_KAPPA,
@@ -50,6 +51,7 @@ __all__ = [
     "RenderInputError",
     "RenderStopped",
     "ResolutionSpan",
+    "ResolvedEncoding",
     "SUPPORTED_SHAPES",
     "choose_dominant_orientation",
     "collect_issues",
@@ -64,9 +66,11 @@ __all__ = [
     "normalize_rescale_orientation",
     "normalize_resolution_spans",
     "note_issue",
+    "parse_bitrate",
     "path_to_ass",
     "pill_box",
     "resolve_emoji_font",
+    "resolve_encoding",
     "resolve_font",
     "resolve_layout_engine",
     "resolve_output_fps",

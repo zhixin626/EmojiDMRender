@@ -19,6 +19,7 @@ import numpy as np
 from DMR.utils import ToolsList, safe_filename
 from DMR.utils.ffprobe import FFprobe, source_frame_rate
 from ..core.base import BaseRender, RenderStopped
+from ..core.encoding import resolve_encoding
 from ..core.log import collect_issues, format_hms, format_size
 from ..core.resolution import resolve_output_fps, resolve_render_canvas
 from ..layout.models import RenderEvent
@@ -333,16 +334,19 @@ class CpuRender(BaseRender):
         atlas_a = np.ascontiguousarray(atlas["a"], dtype=np.uint8)
 
         ffmpeg_bin = kwargs.get("ffmpeg") or ToolsList.get("ffmpeg")
-        hwaccel = kwargs.get("hwaccel")
-        hwaccel_args: list[str] = []
-        if hwaccel not in (None, False, "", "false", "off", "none"):
-            hw_val = "auto" if hwaccel is True else str(hwaccel)
-            hwaccel_args = ["-hwaccel", hw_val]
-
-        vencoder = str(kwargs.get("vencoder") or "libx264")
-        vencoder_args = [str(x) for x in (kwargs.get("vencoder_args") or [])]
-        aencoder = str(kwargs.get("aencoder") or "aac")
-        aencoder_args = [str(x) for x in (kwargs.get("aencoder_args") or [])]
+        enc = resolve_encoding(
+            video_codec=kwargs.get("video_codec", "h265"),
+            video_bitrate=kwargs.get("video_bitrate", "6M"),
+            use_gpu_encode=kwargs.get("use_gpu_encode", True),
+            audio_mode=kwargs.get("audio_mode", "aac"),
+            audio_bitrate=kwargs.get("audio_bitrate", "320K"),
+            allow_copy=False,
+        )
+        hwaccel_args = enc.hwaccel_args
+        vencoder = enc.vencoder
+        vencoder_args = enc.vencoder_args
+        aencoder = enc.aencoder
+        aencoder_args = enc.aencoder_args
 
         filters = [f"fps={frame_rate:.6g}"]
         if source_res is None or tuple(source_res[:2]) != (width, height):

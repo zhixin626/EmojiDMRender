@@ -24,6 +24,7 @@ from fractions import Fraction
 from ..layout.models import RenderEvent
 from ..core.resolution import resolve_output_fps, resolve_render_canvas, fit_canvas
 from ..core.base import BaseRender, RenderInputError, RenderStopped
+from ..core.encoding import parse_bitrate, resolve_encoding
 from .av_timeline import MAX_TIMESTAMP_GAP, AudioJob, SharedTimeline, mux_streams
 from ..sprite.atlas import (
     EventScanner,
@@ -233,46 +234,6 @@ def codec_name(video_encoder: str) -> str:
     return video_encoder.removesuffix("_nvenc")
 
 
-def parse_bitrate(value: Any) -> int:
-    """Parse FFmpeg bitrate values such as 4M, 4000K, or raw bits per second."""
-    text = str(value).strip().upper()
-    multiplier = 1
-    if text.endswith("K"):
-        multiplier = 1_000
-        text = text[:-1]
-    elif text.endswith("M"):
-        multiplier = 1_000_000
-        text = text[:-1]
-    result = int(float(text) * multiplier)
-    if result <= 0:
-        raise ValueError("bitrate must be positive")
-    return result
-
-
-def parse_encoder_args(args: list[str]) -> dict[str, str]:
-    """Read configured FFmpeg options; absent options stay absent."""
-    names = {
-        "-b:v": "bitrate",
-        "-maxrate": "maxbitrate",
-        "-bufsize": "vbvbufsize",
-        "-rc": "rc",
-        "-preset": "preset",
-    }
-    result = {}
-    for index, flag in enumerate(args):
-        if flag not in names:
-            continue
-        if index + 1 >= len(args) or str(args[index + 1]).startswith("-"):
-            raise ValueError(f"missing value for {flag}")
-        value = args[index + 1]
-        result[names[flag]] = (
-            str(parse_bitrate(value))
-            if flag in ("-b:v", "-maxrate", "-bufsize")
-            else str(value)
-        )
-    return result
-
-
 def check_video_coverage(audio_end: float, video_duration: float, truncated: bool):
     """Audio is cut to the video length, so the audio/video duration check
     can no longer see a video that stopped early (the NVDEC demuxer stops at
@@ -295,22 +256,6 @@ def check_video_coverage(audio_end: float, video_duration: float, truncated: boo
             audio_end,
             "声音更长" if overhang > 0 else "声音提前结束、补了静音",
         )
-
-
-def parse_audio_encoder_args(args: list[str]) -> tuple[int | None, dict[str, str]]:
-    """``-b:a`` sets the bit rate; other ``-name value`` pairs become encoder
-    options (e.g. ``-aac_coder fast``). Rate and channels follow the source."""
-    if len(args) % 2:
-        raise ValueError(f"aencoder_args must be -name value pairs: {args}")
-    bit_rate = None
-    options = {}
-    for flag, value in zip(args[::2], args[1::2]):
-        name = str(flag).lstrip("-").split(":")[0]
-        if name == "b":
-            bit_rate = parse_bitrate(value)
-        else:
-            options[name] = str(value)
-    return bit_rate, options
 
 
 def validate_av_duration(path: pathlib.Path) -> dict[str, float]:
@@ -1033,7 +978,7 @@ def mux_audio(
     packet_times=None,
     bframes=0,
 ) -> None:
-    """Mux encoded video with the source audio stream-copied (aencoder: copy).
+    """Mux encoded video with the source audio stream-copied (audio_mode: copy).
     Copied audio keeps its own timestamps; re-encoded audio goes through the
     shared timeline instead (av_timeline)."""
     if packet_times is not None:
@@ -1157,9 +1102,23 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
             source=getattr(video, "dm_file_id", None),
         )
     check_stop(stop_event)
+    enc = resolve_encoding(
+        video_codec=kwargs.get("video_codec", "h265"),
+        video_bitrate=kwargs.get("video_bitrate", "6M"),
+        use_gpu_encode=True,
+        audio_mode=kwargs.get("audio_mode", "aac"),
+        audio_bitrate=kwargs.get("audio_bitrate", "320K"),
+        allow_copy=False,
+        gpu_only=True,
+    )
+    encoder_options = (
+        {"bitrate": str(parse_bitrate(enc.video_bitrate))}
+        if enc.video_bitrate
+        else {}
+    )
     config = RenderConfig(
-        video_encoder=str(kwargs.get("vencoder", "hevc_nvenc")),
-        encoder_options=parse_encoder_args(kwargs.get("vencoder_args") or []),
+        video_encoder=enc.vencoder,
+        encoder_options=encoder_options,
         fps=kwargs.get("fps"),
         minimum_fps=kwargs.get("min_fps"),
         max_frames=max_frames,
@@ -1194,7 +1153,7 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
         codec = codec_name(config.video_encoder)
         if codec not in ("hevc", "h264"):
             raise RenderInputError(f"unsupported GPU video codec: {codec}")
-        audio_encoder = str(kwargs.get("aencoder", "copy"))
+        audio_encoder = enc.aencoder
         timeline = None if audio_encoder == "copy" else SharedTimeline()
         with tempfile.TemporaryDirectory(
             prefix="dmr_render_", dir=destination.parent
@@ -1205,8 +1164,10 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
             audio = None
             try:
                 if timeline is not None:
-                    bit_rate, audio_options = parse_audio_encoder_args(
-                        kwargs.get("aencoder_args") or []
+                    bit_rate = (
+                        parse_bitrate(enc.audio_bitrate)
+                        if enc.audio_bitrate
+                        else None
                     )
                     # Encodes beside NVENC; waits for the video's reset shifts.
                     audio = AudioJob(
@@ -1215,7 +1176,7 @@ def render_one(video: Any, output: str, progress_cb=None, stop_event=None, **kwa
                         origin=source_start,
                         codec=audio_encoder,
                         bit_rate=bit_rate,
-                        options=audio_options,
+                        options={},
                         timeline=timeline,
                         tolerance=0.5 / frame_rate,
                         stop_event=stop_event,

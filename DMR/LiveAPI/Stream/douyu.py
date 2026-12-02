@@ -99,6 +99,12 @@ class douyu(BaseAPI):
         """Log in with the configured cookies; reload when the value or the
         cookie file changes (e.g. after a renew in the WebUI)."""
         if not value or str(value).lower() == "none":
+            if self._cookie_source != "guest":
+                self._cookie_source = "guest"
+                logger.warning(
+                    f"{self.plugin_msg}: 未配置 douyu_cookies，当前为游客身份，"
+                    "可能导致画质不高、连接频繁断开。"
+                )
             return
         try:
             stamp = os.path.getmtime(str(value)) if os.path.isfile(str(value)) else None

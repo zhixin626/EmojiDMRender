@@ -149,11 +149,9 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             return ret_msgs
         transcode_args = self.config['render_args']['transcode']
         if transcode_args.get('output_name'):
-            filename = replace_keywords(transcode_args['output_name'], video, replace_invalid=True) + \
-                    f".{transcode_args.get('format','mp4')}"
+            filename = replace_keywords(transcode_args['output_name'], video, replace_invalid=True) + ".mp4"
         else:
-            filename = os.path.splitext(os.path.basename(video.path))[0] + \
-                    f"（转码后）.{transcode_args.get('format','mp4')}"
+            filename = os.path.splitext(os.path.basename(video.path))[0] + "（转码后）.mp4"
         output_dir = transcode_args.get('output_dir') or (os.path.dirname(video.path) + '（转码后）')
         output = os.path.join(output_dir, filename)
         transcode_msg = PipeMessage(
@@ -186,11 +184,9 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         if not get_engine(render_mode).overlay:
             raise ValueError(f"弹幕渲染不支持引擎：{render_mode}")
         if render_args.get('output_name'):
-            filename = replace_keywords(render_args['output_name'], video, replace_invalid=True) + \
-                    f".{render_args.get('format','mp4')}"
+            filename = replace_keywords(render_args['output_name'], video, replace_invalid=True) + ".mp4"
         else:
-            filename = os.path.splitext(os.path.basename(video.path))[0] + \
-                    f"（弹幕版）.{render_args.get('format','mp4')}"
+            filename = os.path.splitext(os.path.basename(video.path))[0] + "（弹幕版）.mp4"
         output_dir = render_args.get('output_dir') or (os.path.dirname(video.path) + '（弹幕版）')
         output = os.path.join(output_dir, filename)
         render_msg = PipeMessage(

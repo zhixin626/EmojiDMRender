@@ -4,7 +4,6 @@ import os
 import requests
 
 from DMR.utils import random_user_agent
-from DMR.utils.logintools import bili_login
 from .BaseAPI import BaseAPI
 
 logger = logging.getLogger(__name__)
@@ -120,19 +119,32 @@ class bilibili(BaseAPI):
     def get_stream_urls(self,
                         bilibili_cookies=None,
                         **kwargs) -> dict:
-        bilibili_cookies = bilibili_cookies or '.login_info/bilibili.json'
         watch_cookies = {}
-        if bilibili_cookies.lower() != 'none':
+        cookie_val = str(bilibili_cookies or '').strip()
+        if not cookie_val or cookie_val.lower() == 'none':
+            logger.warning(
+                '[*] 未配置 B站 bilibili_cookies，当前为游客身份，'
+                '可能导致画质不高、连接频繁断开。'
+            )
+        else:
             try:
-                if not os.path.exists(bilibili_cookies):
-                    logger.info('即将登录用于B站获取直播流的账号，如果不想登录请设置 bilibili_cookies 为 "None".')
-                    bili_login(cookies=bilibili_cookies)
-                with open(bilibili_cookies, 'r') as f:
-                    cookies = json.load(f)
-                watch_cookies = {c['name']: c['value'] for c in cookies['cookie_info']['cookies']}
-                logger.info(f'正在使用 {bilibili_cookies} 的cookies登录B站.')
+                if not os.path.isfile(cookie_val):
+                    logger.warning(
+                        f'[*] 找不到 B站 cookie 文件 {cookie_val}，当前将回退为游客身份，'
+                        '可能导致画质不高、连接频繁断开。'
+                    )
+                else:
+                    with open(cookie_val, 'r', encoding='utf-8') as f:
+                        cookies = json.load(f)
+                    watch_cookies = {
+                        c['name']: c['value'] for c in cookies['cookie_info']['cookies']
+                    }
+                    logger.info(f'正在使用 {cookie_val} 的cookies登录B站.')
             except Exception as e:
-                logger.warning(f'B站观看cookies设置错误:{e}，即将使用无登录模式.')
+                logger.warning(
+                    f'B站观看cookies设置错误({e})，即将使用游客身份，'
+                    '可能导致画质不高、连接频繁断开.'
+                )
 
         res = self._get_response()
         room_id = res['data']['room_id']

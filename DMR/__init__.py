@@ -70,12 +70,38 @@ class DanmakuRender(): # 被 main.py直接 DanmakuRender(config, logger=logger, 
             if cleaner.resume_pending:
                 cleaner.execute_pending()
 
-        for taskname in self.config.get_task_names():
+        for taskname in list(self.config.get_task_names()):
             replay_config = self.config.get_task_config(taskname)
+            missing = self.config.validate_upload_cookies(replay_config)
+            if missing:
+                self._disable_missing_upload_cookie_task(taskname, missing)
+                continue
             self.engine.add_task(taskname, replay_config)  # 调用engine的add_task
 
         self._pending_restarts = {}   # taskname -> 待应用的配置路径（忙碌任务空闲后重启生效）
         threading.Thread(target=self._scheduler, daemon=True, name='dmr-scheduler').start()
+
+    def _disable_missing_upload_cookie_task(self, taskname: str, missing: list[str], config_path: str = None) -> str:
+        """上传任务缺少 Cookie 时自动停用并生成引导提示。"""
+        path = config_path or next(
+            (p for p in self.config.loaded_task_files if filename_to_taskname(p) == taskname),
+            None,
+        )
+        if path:
+            self.config.set_task_enabled(path, False)
+            if path in self.config.loaded_task_files:
+                self.config.loaded_task_files.remove(path)
+            self.config.file_hashes.pop(path, None)
+            self.config.file_contents.pop(path, None)
+        self.config.task_configs.pop(taskname, None)
+        self.engine.del_task(taskname)
+        detail = '；'.join(missing)
+        msg = (
+            f'任务「{taskname}」已开启自动上传但缺少上传 Cookie（{detail}），已自动停用；'
+            '请先前往 WebUI「Cookie 管理」添加并写入配置文件后重新启用'
+        )
+        self.logger.error(msg)
+        return msg
 
     def toggle_task(self, filename, enabled: bool):
         """启用/停用某任务（网页开关触发）：改写配置文件的 enable 字段，并即时增删任务。"""
@@ -87,9 +113,16 @@ class DanmakuRender(): # 被 main.py直接 DanmakuRender(config, logger=logger, 
             taskname = filename_to_taskname(path)
             if enabled:
                 if self.config.add_task_config(path):
+                    replay_config = self.config.get_task_config(taskname)
+                    missing = self.config.validate_upload_cookies(replay_config)
+                    if missing:
+                        msg = self._disable_missing_upload_cookie_task(
+                            taskname, missing, config_path=path
+                        )
+                        return {'ok': False, 'taskname': taskname, 'enabled': False, 'message': msg}
                     if path not in self.config.loaded_task_files:
                         self.config.loaded_task_files.append(path)   # 标记已加载（供变更检测）
-                    self.engine.add_task(taskname, self.config.get_task_config(taskname))
+                    self.engine.add_task(taskname, replay_config)
                     self.logger.info(f'已启用任务: {taskname}')
                     return {'ok': True, 'taskname': taskname, 'enabled': True,
                             'message': f'已启用并启动任务「{taskname}」'}
@@ -138,6 +171,13 @@ class DanmakuRender(): # 被 main.py直接 DanmakuRender(config, logger=logger, 
             taskname = self.config.add_task_config(disk_path)
             if not taskname:
                 return {'ok': False, 'message': '配置解析失败（或已停用），请检查'}
+            replay_config = self.config.get_task_config(taskname)
+            missing = self.config.validate_upload_cookies(replay_config)
+            if missing:
+                msg = self._disable_missing_upload_cookie_task(
+                    taskname, missing, config_path=disk_path
+                )
+                return {'ok': False, 'taskname': taskname, 'enabled': False, 'message': msg}
             if disk_path not in self.config.loaded_task_files:
                 self.config.loaded_task_files.append(disk_path)
 
