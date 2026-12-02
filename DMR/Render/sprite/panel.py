@@ -7,6 +7,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from ..core.geometry import rounded_rect_path, sample_path_points
+
 SUPERSAMPLE = 4
 
 
@@ -19,30 +21,22 @@ def parse_color(value: str, default: str = "FFFFFF") -> tuple[int, int, int]:
 
 
 def round_mask(size, radius, shape, supersample=SUPERSAMPLE):
-    """Standard circular corners, shared by panels and VIP pills."""
-    if shape not in ("round_top", "round_bottom", "stadium", "round"):
-        raise ValueError(f"unsupported round shape: {shape}")
+    """Standard circular corners rendered from shared vector geometry."""
     width, height = size
-    if shape == "stadium":
-        radius = min(width, height) / 2
-    else:
-        radius = min(
-            float(radius), width / 2, height if shape != "round" else height / 2
-        )
     scale = supersample
-    mask = Image.new("L", (width * scale, height * scale), 0)
-    draw = ImageDraw.Draw(mask)
-    r = max(0, radius * scale)
-    w, h = mask.size
-    if r == 0:
-        draw.rectangle((0, 0, w - 1, h - 1), fill=255)
-        return mask
-    if shape == "round_top":
-        draw.rounded_rectangle((0, 0, w - 1, h + 2 * r - 1), radius=r, fill=255)
-    elif shape == "round_bottom":
-        draw.rounded_rectangle((0, -2 * r, w - 1, h - 1), radius=r, fill=255)
-    else:
-        draw.rounded_rectangle((0, 0, w - 1, h - 1), radius=r, fill=255)
+    w, h = max(1, int(width) * scale), max(1, int(height) * scale)
+    mask = Image.new("L", (w, h), 0)
+    commands = rounded_rect_path(width, height, radius, shape)
+    points = sample_path_points(commands, scale=scale)
+    if len(points) >= 3:
+        # Fit coordinates inside [0, w-1] x [0, h-1] so bottom/right edges
+        # match Pillow's inclusive raster bounds before LANCZOS downsampling.
+        sx = (w - 1) / w
+        sy = (h - 1) / h
+        ImageDraw.Draw(mask).polygon(
+            [(px * sx, py * sy) for px, py in points],
+            fill=255,
+        )
     return mask
 
 

@@ -14,6 +14,7 @@ from os.path import exists
 from DMR.utils import *
 from ..core.base import BaseRender
 from ..core.ffmpeg import RawFFmpegRender
+from ..core.geometry import path_to_ass, pill_text_offset, rounded_rect_path
 from ..core.resolution import resolve_render_canvas
 
 SLIDE_BACKGROUND_LAYER = 0
@@ -68,27 +69,8 @@ def _panel_shape(node: dict) -> str:
     width = float(node.get("width", 0) or 0)
     height = float(node.get("height", 0) or 0)
     radius = max(0.0, float(node.get("radius", 0) or 0))
-    shape = node.get("shape")
-    kappa = 0.5522847498
-    if shape == "round_top":
-        radius = min(radius, height, width / 2)
-        k = kappa * radius
-        return (
-            f"m {radius:g} 0 l {width - radius:g} 0 "
-            f"b {width - radius + k:g} 0 {width:g} {radius - k:g} {width:g} {radius:g} "
-            f"l {width:g} {height:g} l 0 {height:g} l 0 {radius:g} "
-            f"b 0 {radius - k:g} {radius - k:g} 0 {radius:g} 0"
-        )
-    if shape == "round_bottom":
-        radius = min(radius, height, width / 2)
-        k = kappa * radius
-        return (
-            f"m 0 0 l {width:g} 0 l {width:g} {height - radius:g} "
-            f"b {width:g} {height - radius + k:g} {width - radius + k:g} {height:g} "
-            f"{width - radius:g} {height:g} l {radius:g} {height:g} "
-            f"b {radius - k:g} {height:g} 0 {height - radius + k:g} 0 {height - radius:g} l 0 0"
-        )
-    return f"m 0 0 l {width:g} 0 l {width:g} {height:g} l 0 {height:g}"
+    shape = node.get("shape") or "rect"
+    return path_to_ass(rounded_rect_path(width, height, radius, shape))
 
 
 def _panel_phase(first: list, second: list, motion: dict) -> str:
@@ -151,49 +133,6 @@ def _dialogue(t0, t1, layer, tags, body, style="Default") -> str:
     )
 
 
-def _pill_path(width: float, height: float) -> str:
-    """ASS ``\\p1`` stadium path with semicircular left and right ends."""
-    width = max(float(width), float(height))
-    height = max(1.0, float(height))
-    radius = height / 2.0
-    kappa = 0.5522847498 * radius
-
-    def point(x, y):
-        return f"{round(x)} {round(y)}"
-
-    top_left = (radius, 0.0)
-    top_right = (width - radius, 0.0)
-    right = (width, radius)
-    bottom_right = (width - radius, height)
-    bottom_left = (radius, height)
-    left = (0.0, radius)
-    return " ".join(
-        [
-            f"m {point(*top_left)}",
-            f"l {point(*top_right)}",
-            (
-                f"b {point(top_right[0] + kappa, top_right[1])} "
-                f"{point(right[0], right[1] - kappa)} {point(*right)}"
-            ),
-            (
-                f"b {point(right[0], right[1] + kappa)} "
-                f"{point(bottom_right[0] + kappa, bottom_right[1])} "
-                f"{point(*bottom_right)}"
-            ),
-            f"l {point(*bottom_left)}",
-            (
-                f"b {point(bottom_left[0] - kappa, bottom_left[1])} "
-                f"{point(left[0], left[1] + kappa)} {point(*left)}"
-            ),
-            (
-                f"b {point(left[0], left[1] - kappa)} "
-                f"{point(top_left[0] - kappa, top_left[1])} "
-                f"{point(*top_left)}"
-            ),
-        ]
-    )
-
-
 def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
     mode = event.get("mode", "ass")
     if mode == "raster" and not include_raster_text:
@@ -229,7 +168,9 @@ def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
             pad = float(pill.get("padding", pill.get("pad", 0)) or 0)
             border = float(pill.get("border", 2) or 2)
             pill_color = _bgr(pill.get("color", "#FFC0CB"), "FFC0CB")
-            pill_path = _pill_path(width, height)
+            pill_path = path_to_ass(
+                rounded_rect_path(width, height, shape="stadium"), precision=0
+            )
             tags = (
                 "\\an7\\p1"
                 + _position_tag(first, second)
@@ -238,8 +179,7 @@ def _line_dialogues(event: dict, include_raster_text: bool) -> list[str]:
             result.append(
                 _dialogue(t0, t1, R2L_BACKGROUND_LAYER, tags, pill_path)
             )
-            text_offset_x = height / 2.0
-            text_offset_y = max(0.0, pad)
+            text_offset_x, text_offset_y = pill_text_offset(height, pad)
         else:
             text_offset_x = 0.0
             text_offset_y = 0.0

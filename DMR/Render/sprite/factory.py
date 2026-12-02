@@ -20,6 +20,7 @@ from ..core.font import (
     resolve_font,
     resolve_layout_engine,
 )
+from ..core.geometry import pill_box
 from .panel import draw_round
 
 log = logging.getLogger("dmr.render.sprite")
@@ -442,14 +443,11 @@ class SpriteFactory:
         )
         if pill:
             padding = pill["pad"]
-            pill_height = content_ascent + content_descent + 2 * padding
-            pad_x = pill_height / 2.0
-            top_extent = int(round(content_ascent + padding))
-            bottom_extent = int(round(content_descent + padding))
-            content_x = int(round(pad_x))
-            total_width = max(
-                int(round(content_width + 2 * pad_x)), int(round(pill_height))
-            )
+            box = pill_box(content_width, content_ascent + content_descent, padding)
+            top_extent = int(round(content_ascent + box.text_y))
+            bottom_extent = int(round(content_descent + box.text_y))
+            content_x = int(round(box.text_x))
+            total_width = box.width
             anchor_x_offset = 0
         else:
             vertical_margin = (

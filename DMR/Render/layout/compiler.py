@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from DMR.utils import replace_keywords
 
 from ..core.font import AssTextMeasurer, resolve_emoji_font, resolve_font
+from ..core.geometry import pill_box
 from ..core.resolution import resolve_render_canvas
 from ..sprite.factory import PillowText, SpriteFactory, load_pack
 from .models import (
@@ -1279,10 +1280,9 @@ class LayoutCompiler:
         line_height = max(fontsize, content_height)
         outer_width = content_width
         if pill:
-            pill_height = content_height + 2 * pill["padding"]
-            pad_x = pill_height / 2
-            outer_width += int(round(2 * pad_x))
-            line_height = max(line_height, pill_height)
+            box = pill_box(content_width, content_height, pill["padding"])
+            outer_width = box.width
+            line_height = max(line_height, box.height)
         visual = {
             "type": "line",
             "text": text,

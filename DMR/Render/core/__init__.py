@@ -1,5 +1,16 @@
 from .base import BaseRender, RenderInputError, RenderStopped
 from .ffmpeg import RawFFmpegRender
+from .geometry import (
+    BEZIER_KAPPA,
+    PillBox,
+    SUPPORTED_SHAPES,
+    corner_radii,
+    path_to_ass,
+    pill_box,
+    pill_text_offset,
+    rounded_rect_path,
+    sample_path_points,
+)
 from .font import (
     AssTextMeasurer,
     CALIB,
@@ -28,18 +39,22 @@ from .resolution import (
 
 __all__ = [
     "AssTextMeasurer",
+    "BEZIER_KAPPA",
     "BaseRender",
     "CALIB",
     "DEFAULT_EMOJI_FONT",
     "FontChain",
     "LANDSCAPE_1080P",
     "PORTRAIT_1080P",
+    "PillBox",
     "RawFFmpegRender",
     "RenderInputError",
     "RenderStopped",
     "ResolutionSpan",
+    "SUPPORTED_SHAPES",
     "choose_dominant_orientation",
     "collect_issues",
+    "corner_radii",
     "decide_session_parts",
     "default_emoji_font",
     "find_font",
@@ -50,9 +65,14 @@ __all__ = [
     "normalize_rescale_orientation",
     "normalize_resolution_spans",
     "note_issue",
+    "path_to_ass",
+    "pill_box",
+    "pill_text_offset",
     "resolve_emoji_font",
     "resolve_font",
     "resolve_layout_engine",
     "resolve_output_fps",
     "resolve_render_canvas",
+    "rounded_rect_path",
+    "sample_path_points",
 ]
