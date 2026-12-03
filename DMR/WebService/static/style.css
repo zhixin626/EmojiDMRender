@@ -125,7 +125,7 @@ nav {
     margin-bottom: 14px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
 }
-.container > .card:last-child {
+.container > .card:not(:has(~ .card)) {
     flex: 1;
     margin-bottom: 0;
     display: flex;
