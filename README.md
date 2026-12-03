@@ -35,6 +35,8 @@
 - **自动后处理**：下播后自动按分辨率无损合片、支持人脸睁眼抽帧（MediaPipe）或模板叠加封面、B站周期追加分 P 与自动进合集、定时移入回收站。
 - **WebUI 管理（默认 `http://127.0.0.1:5000`）**：任务启停与配置差异热生效、内置**投稿速查**（实时查询 B站分区 `tid` / 合集 `season_id` / 一键同步合集标题 / 常用占位符）、多平台账号扫码与续期、实时彩色日志流，以及三套可切换暗色主题。
 
+<img src="assets/webui-record.jpg" width="280" alt="WebUI 录制监控页"> <img src="assets/webui-queue.jpg" width="280" alt="WebUI 队列状态页"> <img src="assets/webui-config.jpg" width="280" alt="WebUI 配置管理页">
+
 ---
 
 ## 二、三大渲染引擎对比与选型
@@ -105,7 +107,7 @@ upload_args:
 .\venv\Scripts\python.exe main.py
 ```
 
-常用参数：`--config <路径>` 指定全局配置（默认 `configs/global.yml`）、`--debug` 输出调试日志、`--version` 查看版本。启动后自动打开 `http://127.0.0.1:5000`，首次使用建议到「表情」页点一次**检查更新**下载三平台表情包。
+启动程序后会自动打开 `http://127.0.0.1:5000`，首次使用建议到「表情」页点一次**检查更新**下载三平台表情包。
 
 ### 3. 开播手机提醒（Bark，可选）
 

@@ -25,7 +25,7 @@ from .engine import DMREngine
 from .Config import Config
 from .utils import filename_to_taskname
 
-class DanmakuRender(): # 被 main.py直接 DanmakuRender(config, logger=logger, debug=args.debug) 并 start()
+class DanmakuRender(): # 被 main.py 直接 DanmakuRender(config, logger=logger) 并 start()
     def __init__(self, config:Config, **kwargs) -> None:
         self.logger = logging.getLogger('DMR')
         self.config = config

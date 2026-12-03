@@ -5,8 +5,6 @@ import sys
 import time
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-VERSION = '1.0.0'
-
 from DMR import DanmakuRender
 from DMR.Config import Config
 from DMR.utils.instance_lock import acquire_instance_lock, release_instance_lock
@@ -37,15 +35,8 @@ def _init_default_configs(config_path: str, example_dir: str = 'configs_example'
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', default='configs/global.yml')
-    parser.add_argument('--debug', action='store_true')
-    parser.add_argument('--version', action='store_true')
     parser.add_argument('--skip_update', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
-
-    if args.version:
-        print(f'EmojiDMRender {VERSION}.')
-        print('https://github.com/zhixin626/EmojiDMRender')
-        sys.exit(0)
 
     _init_default_configs(args.config)
 
@@ -61,9 +52,7 @@ if __name__ == '__main__':
         config.global_config.get("logging_args") or {},
     )
 
-    logger.debug(f'VERSION: {VERSION}')
-
-    dmr = DanmakuRender(config, logger=logger, debug=args.debug)
+    dmr = DanmakuRender(config, logger=logger)
     dmr.start()
 
     try:
