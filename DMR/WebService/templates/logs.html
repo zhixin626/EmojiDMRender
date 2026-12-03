@@ -2,9 +2,12 @@
 
 {% block content %}
 <style>
-    #console-box { background:var(--surface-bg); color:var(--text-color); border:1px solid var(--border-color); padding:12px; border-radius:6px; height:calc(100vh - 140px); min-height:360px; overflow-y:auto; overflow-x:hidden;
-                   font-family:Consolas,monospace; font-size:0.85rem; line-height:1.5; --ln-w:3ch; }
-    .log-line { display:flex; padding:0 3px; border-radius:3px; }
+    body { height: 100vh; overflow: hidden; }
+    .container { min-height: 0; }
+    .logs-card { min-height: 0; }
+    #console-box { flex: 1; min-height: 0; background: var(--surface-bg); color: var(--text-color); border: 1px solid var(--border-color); padding: 12px; border-radius: 6px; overflow-y: auto; overflow-x: hidden;
+                   font-family: Consolas, monospace; font-size: 0.85rem; line-height: 1.5; --ln-w: 3ch; }
+    .log-line { display:flex; padding: 0 3px; border-radius: 3px; }
     .log-line.is-error { background:var(--danger-soft); }
     .log-line.is-warn { background:rgba(229, 169, 76, 0.08); }
     .log-no { flex:none; width:var(--ln-w); text-align:left; color:var(--text-muted); opacity:0.65; border-right:1px solid var(--border-color); margin-right:1ch; padding-right:0.6ch; user-select:none; }
@@ -16,7 +19,7 @@
     .log-lvl-err { color:var(--danger-color); }
     .log-task { color:var(--accent-text); font-weight:600; }
 </style>
-<div class="card">
+<div class="card logs-card">
     <h2>控制台日志
         <span id="log-status" style="font-size:0.8rem;font-weight:normal;color:var(--text-muted);"></span>
         <span id="log-range" style="font-size:0.8rem;font-weight:normal;color:var(--text-muted);"></span>

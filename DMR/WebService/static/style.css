@@ -83,12 +83,15 @@ body {
     margin: 0;
     padding: 0;
     line-height: 1.6;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
 }
 
 a { color: var(--accent-color); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-.container { max-width: 1320px; margin: 0 auto; padding: 14px 20px 20px; }
+.container { width: 100%; max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 14px 20px; flex: 1; display: flex; flex-direction: column; }
 
 header {
     background-color: var(--card-bg);
@@ -121,6 +124,12 @@ nav {
     padding: 16px 18px;
     margin-bottom: 14px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+}
+.container > .card:last-child {
+    flex: 1;
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
 }
 
 h1, h2, h3 { margin-top: 0; }
@@ -538,7 +547,7 @@ h2 > span { display: inline-block; }
 @media (max-width: 640px) {
     .container { padding: 10px; }
     .card { padding: 14px 12px; margin-bottom: 12px; border-radius: 10px; }
-    h2 { font-size: 1.2rem; margin-bottom: 0.6rem; }
+    h2 { font-size: 1.05rem; margin-bottom: 0.6rem; }
 
     .card .table-scroll { overflow-x: visible; }
     .card .table-scroll table,
@@ -559,7 +568,8 @@ h2 > span { display: inline-block; }
     }
 
     .card .table-scroll tbody tr {
-        background: #262626; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px;
+        background: var(--surface-bg); border: 1px solid var(--border-color);
+        border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
     }
     .card .table-scroll td {
         position: relative; padding: 4px 0 4px 5.2em; border: none; min-height: 1.6em;
@@ -576,7 +586,7 @@ h2 > span { display: inline-block; }
     .card .table-scroll td::before {
         content: attr(data-label);
         position: absolute; left: 0; top: 4px; width: 4.8em;
-        color: #888; font-size: 0.85em; line-height: 1.9; white-space: nowrap;
+        color: var(--text-muted); font-size: 0.85em; line-height: 1.9; white-space: nowrap;
         overflow: hidden; text-overflow: ellipsis;
     }
     /* 第一列 = 卡片标题，不要标签 */
@@ -597,8 +607,7 @@ h2 > span { display: inline-block; }
     /* 录制页的时间列在桌面上是固定宽度，卡片里放开 */
     .card #recording-tasks td.rec-time { width: auto; min-width: 0; max-width: none; }
 
-    .card #console-box { padding: 8px; font-size: 0.78rem; height: 72vh; }
-    .card #console-box .log-no { min-width: 5ch; }
+    .card #console-box { padding: 8px 10px; font-size: 0.78rem; }
 
     .login-card { padding: 28px 20px; margin: 0 16px; }
 }
@@ -607,13 +616,12 @@ h2 > span { display: inline-block; }
  * 手机横屏（矮屏）：保留表格，但收紧顶栏和间距，把高度留给内容。
  * =================================================================== */
 @media (orientation: landscape) and (max-height: 520px) {
-    header { padding: 0.4rem 0; margin-bottom: 0.75rem; }
+    header { padding: 0.4rem 0; }
     .container { padding: 8px 16px; }
     .card { padding: 12px 14px; margin-bottom: 12px; }
-    h2 { font-size: 1.15rem; margin-bottom: 0.4rem; }
+    h2 { font-size: 1.05rem; margin-bottom: 0.4rem; }
     th, td { padding: 6px 8px; }
     table { font-size: 0.92rem; }
-    .card #console-box { height: calc(100vh - 120px); }
     .tp-wheel { height: 160px; }
     .tp-spacer { height: 60px; }
     .tp-highlight { top: 60px; }
