@@ -383,7 +383,7 @@ render_args:
         # 正文模板，可用 {member_name} 与 {member_count_suffix}
         template: '开通 {member_name}{member_count_suffix}'
 
-# 上传器默认参数（单任务在 upload_args.<视频角色> 下指定 target 后自动继承对应目标配置）
+# 上传器默认参数（单任务在 upload_args.<视频角色> 下指定 platform 后自动继承对应平台配置）
 upload_args:
   # 投稿到 B站
   bilibili:

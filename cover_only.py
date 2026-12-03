@@ -68,15 +68,15 @@ def ask_text(label, default):
 def cover_config(config, task_file):
     """The cover section of each upload account of the task, merged over
     the upload target's global defaults; asks when accounts differ."""
-    targets = config.global_config["upload_args"]
+    platforms = config.global_config["upload_args"]
     uploads = []
     if task_file:
         for value in (read_task_file(task_file).get("upload_args") or {}).values():
             uploads += value if isinstance(value, list) else [value]
     covers = []
     for upload in uploads or [{}]:
-        target = targets.get(upload.get("target", "bilibili")) or {}
-        cover = merge_dict(target.get("cover") or {}, upload.get("cover") or {})
+        platform_cfg = platforms.get(upload.get("platform", "bilibili")) or {}
+        cover = merge_dict(platform_cfg.get("cover") or {}, upload.get("cover") or {})
         if all(cover != known for _, known in covers):
             covers.append((upload.get("account", "全局配置"), cover))
     if len(covers) == 1:

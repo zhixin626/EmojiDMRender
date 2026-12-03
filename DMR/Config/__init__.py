@@ -148,12 +148,12 @@ class Config():
                             upload_args = [upload_args]
                         replay_config['upload_args'][upload_file_types] = []
                         for upload_arg in upload_args:
-                            target = upload_arg.get('target', 'bilibili')
-                            if not global_upload_args.get(target):
-                                raise ValueError(f'不存在可用的上传目标 {target}.')
+                            platform = upload_arg.get('platform', 'bilibili')
+                            if not global_upload_args.get(platform):
+                                raise ValueError(f'不存在可用的上传平台 {platform}.')
                             # 上传配置也递归合并，任务可以只覆盖 cover 中的个别字段。
                             upload_config = merge_dict(
-                                deepcopy(global_upload_args[target]),
+                                deepcopy(global_upload_args[platform]),
                                 upload_arg,
                             )
                             replay_config['upload_args'][upload_file_types].append(upload_config)
@@ -251,10 +251,10 @@ class Config():
             for idx, item in enumerate(target_list):
                 if not isinstance(item, dict):
                     continue
-                target = item.get('target', 'bilibili')
+                platform = item.get('platform', 'bilibili')
                 account = str(item.get('account') or '').strip()
                 cookie_path = f'.login_info/{account}.json' if account else ''
-                label = f'{video_type}[{idx}]({target})'
+                label = f'{video_type}[{idx}]({platform})'
                 if not cookie_path:
                     missing.append(f'{label}: 未配置 account')
                 elif not os.path.isfile(cookie_path):

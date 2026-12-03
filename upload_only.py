@@ -59,12 +59,12 @@ UPLOAD_ONLY_PARALLEL_PARTS = 2
 
 
 def upload_configs(config: Config, data: dict, vtype: str) -> list:
-    """任务里适用于 vtype 的上传配置，与主流程一样叠加在上传目标的全局默认之上。"""
-    targets = config.global_config["upload_args"]
+    """任务里适用于 vtype 的上传配置，与主流程一样叠加在上传平台的全局默认之上。"""
+    platforms = config.global_config["upload_args"]
     value = (data.get("upload_args") or {}).get(vtype)
     if value:
         return [
-            merge_dict(targets.get(cfg.get("target", "bilibili")) or {}, cfg)
+            merge_dict(platforms.get(cfg.get("platform", "bilibili")) or {}, cfg)
             for cfg in (value if isinstance(value, list) else [value])
         ]
     return []

@@ -77,8 +77,8 @@ download_args:
 upload_args:
   # 为哪种角色的视频投稿，可选：dm_video（弹幕版）/ raw_video（原画）/ transcoded_video（纯净转码版）
   dm_video:
-    # 投稿目标平台：bilibili 或 acfun
-    target: bilibili
+    # 投稿平台：bilibili 或 acfun
+    platform: bilibili
     # 账号名（必填！对应 WebUI「Cookie 管理」保存的 .login_info/<account>.json）
     account: b站_主账号
     # 是否转载（1 自制，2 转载）；转载时建议把 source 填为 '{STREAMER.URL}'

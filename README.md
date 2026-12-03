@@ -97,7 +97,7 @@ download_args:
 
 upload_args:
   dm_video:
-    target: bilibili
+    platform: bilibili
     account: b站_主账号
     tid: 65
     title: '[{STREAMER.NAME}] {STIME.MONTH}月{STIME.DAY}日直播回放'
