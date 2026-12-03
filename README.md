@@ -23,7 +23,7 @@
 - **3D 彩色 Unicode Emoji**：支持 `Noto-3D-128.ttf` / `NotoColorEmoji.ttf` / 系统 `Segoe UI Emoji`，将常规渲染里单色空心的 `😭` `👊` `🤣` `👍` `🤡` 绘成高清彩色立体表情，并支持 RAQM 复杂序列排版。
 - **平台原生彩色表情包**：自动按 `.jsonl` 中的平台字段（`bilibili` / `douyin` / `douyu`）加载本地与在线同步的官方/房间/隐藏/限时表情包，精准替换 `[表情名]` 与纯表情事件，无需人工逐个映射。
 - **VIP 椭圆胶囊描边**：在 `vip_users` 中配置用户 UID 或昵称后，自动为该用户弹幕加上 `用户名:内容` 前缀与自适应高光椭圆胶囊边框，且严格居中对齐、测宽与绘制 100% 同源不碰撞。
-- **全系统级自动字体回退（`FontChain`）**：主字体缺字时，按「配置 `fallback_fonts` → Windows 注册表 `FontLink` / 系统语言与冷门区块字体（如楔形文字 `Segoe UI Historic`）→ 懒加载全机已安装字体」自动补全，最大限度消除豆腐块 `□`。
+- **全系统级自动字体回退（`FontChain`）**：主字体缺字时，按「Windows 注册表 `FontLink` / 系统语言与冷门区块字体（如楔形文字 `Segoe UI Historic`）→ 懒加载全机已安装字体」自动补全，最大限度消除豆腐块 `□`。
 
 ### 2. 传统 ASS 渲染 vs 彩色光栅渲染对比
 
@@ -38,13 +38,13 @@
 
 ## 三大渲染引擎对比与选型
 
-| 引擎 | 渲染管线 | 视觉特性（彩色表情 / 3D Emoji / 圆角面板） | 实测速度（1080p60 HEVC 6M） | 整机 CPU 占用 | 适用场景与优缺点 |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **`gpu_render`**（推荐） | NVDEC 硬解 → CuPy GPU 合成 → NVENC 硬编 | 完整支持 | 常规 **8.1x** / 高密度 **7.0x** | 极低（均值 **6.9%–8.5%**，峰值 ~32%） | **综合最佳**：弹幕合成与视频编解码全在显卡完成，大幅降低 CPU 负载，显著减少整机发热与风扇噪音，速度最快且音画零差（0.00s）。需 NVIDIA 显卡。 |
-| **`cpu_render`** | FFmpeg 解码 → CPU NumPy NV12 合成 → FFmpeg 编码 | 与 `gpu_render` **100% 一致** | 常规 **4.3x** / 高密度 **2.4x** | 较高（均值 12%–13%，峰值 **62%–74%**） | **无 N 卡高清替代**：复用同一套贴图图集，视觉效果与 `gpu_render` 完全一致；但高弹幕密度时 CPU 计算与内存带宽开销大、速度明显慢于 GPU 引擎。 |
-| **`ass_render`** | `RenderPlan` 导出 `.ass` → FFmpeg + libass 烧录 | 仅纯色文字与矢量框（无彩色表情 / 无 3D Emoji） | 常规 **8.3x** / 高密度 **6.7x** | 较低（均值 10%–12%，峰值 ~30%） | **轻量低门槛**：对硬件要求最低、无需独立 GPU 合成（搭配硬件编码时速度很快），适合只需传统文字弹幕或对画质特性要求不高的场景。 |
+| 引擎 | 视觉特性 | 实测速度 & CPU | 选型建议 |
+| :--- | :--- | :---: | :--- |
+| **`gpu_render`**（默认推荐） | 彩色表情 / 3D Emoji / 圆角面板 | **8.1x**（高密 7.0x）· 约 7% | 综合最佳，全程 GPU 硬解硬编，音画零差，需 NVIDIA 显卡 |
+| **`cpu_render`** | 与 `gpu_render` **100% 一致** | **4.3x**（高密 2.4x）· 较高 | 无 N 卡的高清彩色替代方案，高弹幕密度下较慢 |
+| **`ass_render`** | 仅纯色文字与矢量框 | **8.3x**（高密 6.7x）· 约 11% | 硬件门槛最低、轻量快速，适合传统文字弹幕场景 |
 
-> 以上倍速与占用数据来自同一台设备（RTX 4070 Ti SUPER、1920×1080 @ 60fps、抖音直播录像 `hevc_nvenc -b:v 6M` + `aac 128K`）的 1 小时常规分段与 30 分钟高密度（1,073 条事件含 329 条礼物）对比实测。
+> 测试条件：RTX 4070 Ti SUPER，1080p60 抖音录像（`hevc_nvenc 6M` + `aac 128K`），常规分段 1h / 高密分段 30m。
 
 ---
 
@@ -54,20 +54,24 @@
 - **系统**：Windows x64
 - **Python**：3.12（建议 3.10+）
 - **FFmpeg**：将 `ffmpeg` 与 `ffprobe` 加入系统 `PATH`（或在 `configs/global.yml` 的 `executable_tools_path` 中指定路径）
-- **显卡（推荐）**：NVIDIA 显卡与较新驱动（用于 `gpu_render` 硬解硬编与 GPU 合成；无 N 卡可改用 `cpu_render` + `libx264`）
+- **显卡（推荐）**：NVIDIA 显卡与较新驱动（用于 `gpu_render` 硬解硬编与 GPU 合成；无 N 卡可在配置中改用 `engine: cpu_render` 与 `use_gpu_encode: false`）
 
 ### 安装步骤
 
 ```powershell
-# 1. 创建并激活虚拟环境，安装依赖
+# 1. 下载代码并进入项目目录（或从 Releases 下载解压后进入目录）
+git clone https://github.com/zhixin626/EmojiDMRender.git
+cd EmojiDMRender
+
+# 2. 创建虚拟环境并安装依赖
 py -3.12 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. 安装浏览器内核（用于 WebUI 扫码登录抖音 / 斗鱼 / AcFun 及斗鱼表情同步）
+# 3. 安装浏览器内核（用于 WebUI 扫码登录抖音 / 斗鱼 / AcFun 及斗鱼表情同步）
 .\venv\Scripts\playwright install chromium
 ```
 
-> **可选**：若封面配置使用 `extract_frame` / `render_on_image` 自动抽帧（含人脸与睁眼检测），请将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`；若使用 B站投稿或续期，需确保 `tools/biliup.exe` 可用（程序会在首次需要时自动检查提示）。
+> **可选说明**：首次使用 B站登录或投稿时会自动下载 `tools/biliup.exe`；若封面配置开启了自动抽帧并需要人脸/睁眼优选，可将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`（未放置时自动跳过人脸打分，不影响正常抽帧）。
 
 ---
 
@@ -108,32 +112,16 @@ upload_args:
 
 ### 3. 打开 WebUI 管理后台
 
-启动后会自动打开 `http://127.0.0.1:5000`（端口可在 `webui.port` 修改）：
-- **任务与 Cookie（`/config`）**：查看任务启停、配置改动 Diff 与热应用；一键新增或更新各平台账号（B站通过 `biliup` 令牌自动续期，斗鱼支持 `LTP0` 无浏览器续期，抖音/AcFun 通过浏览器资料扫码）。
-- **表情图鉴（`/emojis`）**：按 **B站 / 抖音 / 斗鱼** 分类浏览表情包与自动缓存纯表情，支持搜索与只增不删的增量检查更新。
+启动后会自动打开 `http://127.0.0.1:5000`（端口可在 `webui.port` 修改，右上角 `⋮` 菜单支持切换三套暗色主题）：
+- **任务与 Cookie（`/config`）**：查看任务启停、配置差异对比/在线编辑与热应用；内置**投稿速查**（实时查询 B站分区 `tid`、合集 `season_id` 并支持一键同步合集分集标题、常用模板占位符）；支持多平台账号扫码与一键续期。
+- **表情图鉴（`/emojis`）**：按 **B站 / 抖音 / 斗鱼** 分类浏览表情包与自动缓存纯表情，支持搜索与增量检查更新。
   > 首次使用建议打开 WebUI「表情包管理」页点击**检查更新**，程序会自动将三平台表情包下载到 `./emoji_pack/`（B 站房间/大表情 `emoticon` 会在渲染时按需自动下载，斗鱼表情完整；抖音因接口限制会缺少少量隐藏表情，不影响绝大部分弹幕正常渲染，如有需要可自行在安卓模拟器中提取补充到 `./emoji_pack/douyin/`）。
+
+完整参数与默认值注释见 [default.yml](DMR/Config/default.yml)。
 
 ---
 
-## 常用配置速查
-
-完整参数与默认值注释见 [default.yml](DMR/Config/default.yml)，可在 [global.yml](configs_example/global.yml) 全局覆盖或在单个 `<主播名>.yml` 中覆盖：
-
-| 配置路径 | 说明 |
-| :--- | :--- |
-| `download_args.live.segment` | 录播自动分段时长（秒，如 `3600` / `7200`） |
-| `download_args.live.stream_args.advanced_args.stop_wait_time` | 延迟下播判断秒数，防止主播短暂切流断播 |
-| `download_args.live.danmaku_args.advanced_args.event_tail_window` | 分段边界尾缓冲秒数（`global.yml` 默认 `5` 秒） |
-| `render_args.overlay.engine` | `gpu_render`（默认，GPU 彩色）、`cpu_render`（CPU 彩色）或 `ass_render`（传统 ASS） |
-| `render_args.overlay.danmaku.speed` | 滚动弹幕基础速度（像素/秒） |
-| `render_args.overlay.cards.gift.combo_window_seconds` | 同人连续送礼合并统计时间窗口（秒） |
-| `render_args.overlay.cards.gift.min_price_cny` | 低于该人民币金额的礼物不展示在面板上 |
-| `upload_args.bilibili.auto_append_period` | 按 `daily` / `monthly` 自动向历史稿件追加分 P |
-| `upload_args.bilibili.add_to_list` / `season_id` | 投稿后自动加入指定 B站合集 |
-| `common_event_args.auto_merge` | 同场直播结束后先按 `merge_args` 无损合并再上传 |
-| `bark_args.is_bark` | 开播手机推送开关（iOS Bark，配置方法见下方「开播手机提醒」） |
-
-### 开播手机提醒（Bark，可选）
+## 开播手机提醒（Bark，可选）
 
 **Bark** 是一款免费的开源 iOS / iPadOS 推送工具。开启后，主播一开播就会向你的手机发送带主播头像与直播标题的弹窗通知，点击通知可直接跳转打开 **B站 / 抖音 / 斗鱼** App（仅需在录制电脑配置，支持 iPhone / iPad，无需额外客户端常驻）。
 
