@@ -13,7 +13,7 @@ from .Stream import FFmpegDownloader, StreamgearsDownloader
 from DMR.LiveAPI import *
 from DMR.utils import *
 from pathlib import Path
-from DMR.utils.console import COLORS, pad_disp
+from DMR.utils.console import COLORS
 from DMR.utils.seconds_until import is_now_in_time_ranges,get_check_interval,is_passed_time_point
 
 from enum import Enum
@@ -141,11 +141,7 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
         os.makedirs(self.output_dir,exist_ok=True)
     @property
     def taskname_disp(self) -> str:
-        return (
-            f"{COLORS['yellow']}"
-            f"{pad_disp(str(self.taskname), 15)}"
-            f"{COLORS['reset']}"
-        )
+        return f"{COLORS['yellow']}[{self.taskname}]{COLORS['reset']} "
 
     def _pipeSend(self, event, msg, target=None, dtype=None, data=None, **kwargs):
         if self.send_queue:

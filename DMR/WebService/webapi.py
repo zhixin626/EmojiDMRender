@@ -294,18 +294,7 @@ class WebApi:
         @app.route('/logs')
         @self.login_required
         def logs_page():
-            dmr = getattr(self.engine, 'dmr', None)
-            task_names = []
-            if dmr is not None:
-                try:
-                    task_names = [
-                        c.get('taskname')
-                        for c in dmr.config.get_all_states()
-                        if not c.get('is_global') and c.get('taskname')
-                    ]
-                except Exception:
-                    pass
-            return render_template('logs.html', task_names=task_names)
+            return render_template('logs.html')
 
         @app.route('/api/console/stream')
         @self.login_required
