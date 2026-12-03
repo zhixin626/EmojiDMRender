@@ -41,13 +41,13 @@
 
 ## 二、三大渲染引擎对比与选型
 
-| 引擎 | 视觉特性 | 实测速度 & CPU | 选型建议 |
-| :--- | :--- | :---: | :--- |
-| **`gpu_render`**（默认推荐） | 彩色表情 / Unicode Emoji表情符号 / VIP 胶囊 / 圆角面板 | **8.1x**（高密 7.0x）· 约 7% | 综合最佳，全程 NVIDIA 显卡硬解硬编，音画零差 |
-| **`cpu_render`** | 与 `gpu_render` **100% 一致** | **4.3x**（高密 2.4x）· 较高 | 无 N 卡时的高清彩色替代方案，高弹幕密度下较慢 |
-| **`ass_render`** | 仅纯色文字与矢量框（表情退化为文本/线框） | **8.3x**（高密 6.7x）· 约 11% | 硬件门槛最低、轻量快速，适合传统文字弹幕场景 |
+| 引擎 | 平台彩色表情 | Unicode Emoji表情符号 | VIP 胶囊 / 圆角面板 | 硬件要求 | 渲染速度 | 适用场景 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`gpu_render`**<br>（默认推荐） | ✅ | ✅ | ✅ | 需 NVIDIA 显卡 | 快（8.1x） | 有 N 卡，首选 |
+| **`cpu_render`** | ✅ | ✅ | ✅ | 仅需 CPU | 较慢（4.3x） | 无 N 卡，但需要彩色表情 |
+| **`ass_render`** | ❌ 退化为 `[文本]` | ❌ 退化为单色线框 | ✅ 矢量框 | 仅需 CPU | 快（8.3x） | 无 N 卡，仅需普通文字弹幕 |
 
-> 以上倍速来自同一设备（RTX 4070 Ti SUPER，1080p60 抖音录像 `hevc_nvenc 6M` + `aac 128K`）的 1 小时常规分段与 30 分钟高密度（1,073 条事件）对比实测。
+> 渲染速度为 RTX 4070 Ti SUPER 上 1080p60 1 小时录像实测倍速。
 
 以下为同一视频、同一份弹幕在相同时间点的原始纯净画面与三大引擎渲染效果对比：
 
@@ -116,7 +116,7 @@ upload_args:
 <img src="assets/bark-notify.jpg" width="380" alt="Bark 开播推送通知效果">
 
 1. App Store 安装 **Bark**，复制首页示例链接中的 `<你的Key>`。
-2. 在项目根目录运行命令写入 `.login_info/.env`（自建服务端可追加一行 `BARK_SERVER=https://你的域名`）：
+2. 在项目根目录运行命令写入 `.login_info/.env`：
    ```powershell
    New-Item -ItemType Directory -Force .login_info | Out-Null; Set-Content -Encoding UTF8 .login_info\.env "BARK_KEY=你的Key"
    ```
