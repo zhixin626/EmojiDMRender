@@ -33,6 +33,9 @@
 
 ### 6. 全流程自动化与 WebUI 后台
 - **自动后处理**：下播后自动按分辨率无损合片、支持人脸睁眼抽帧（MediaPipe）或模板叠加封面、B站周期追加分 P 与自动进合集、定时移入回收站。
+
+  <img src="assets/cover-modes.jpg" width="840" alt="三种自动封面模式：抽帧、模板渲染、渲染在抽帧之上">
+
 - **WebUI 管理（默认 `http://127.0.0.1:5000`）**：任务启停与配置差异热生效、内置**投稿速查**（实时查询 B站分区 `tid` / 合集 `season_id` / 一键同步合集标题 / 常用占位符）、多平台账号扫码与续期、实时彩色日志流，以及三套可切换暗色主题。
 
 <img src="assets/webui-record.jpg" width="280" alt="WebUI 录制监控页"> <img src="assets/webui-queue.jpg" width="280" alt="WebUI 队列状态页"> <img src="assets/webui-config.jpg" width="280" alt="WebUI 配置管理页">
