@@ -88,20 +88,20 @@ body {
 a { color: var(--accent-color); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
-.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.container { max-width: 1320px; margin: 0 auto; padding: 14px 20px 20px; }
 
 header {
     background-color: var(--card-bg);
-    padding: 1rem 0;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.5);
-    margin-bottom: 2rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 0;
 }
 
 nav {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    max-width: 1200px;
+    max-width: 1320px;
     margin: 0 auto;
     padding: 0 20px;
 }
@@ -118,12 +118,13 @@ nav {
 .card {
     background-color: var(--card-bg);
     border-radius: 8px;
-    padding: 20px;
-    margin-bottom: 20px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
 }
 
 h1, h2, h3 { margin-top: 0; }
+h2 { font-size: 1.08rem; font-weight: 600; margin-bottom: 12px; }
 
 /*
  * 数据表统一保持单行；内容超过卡片宽度时，由外层容器横向滚动，
@@ -348,7 +349,7 @@ button:hover { opacity: 0.7; }
 }
 
 /* ===== 通用小组件 ===== */
-.logo { font-size: 1.5rem; font-weight: bold; color: var(--accent-color); white-space: nowrap; }
+.logo { font-size: 1.2rem; font-weight: bold; color: var(--accent-color); white-space: nowrap; }
 .logo-short { display: none; }
 
 /* 一排按钮：放不下时整颗按钮换行，不会把按钮里的字挤断 */

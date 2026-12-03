@@ -2,7 +2,7 @@
 
 {% block content %}
 <style>
-    #console-box { background:var(--surface-bg); color:var(--text-color); border:1px solid var(--border-color); padding:12px; border-radius:6px; height:70vh; overflow-y:auto; overflow-x:hidden;
+    #console-box { background:var(--surface-bg); color:var(--text-color); border:1px solid var(--border-color); padding:12px; border-radius:6px; height:calc(100vh - 140px); min-height:360px; overflow-y:auto; overflow-x:hidden;
                    font-family:Consolas,monospace; font-size:0.85rem; line-height:1.5; --ln-w:3ch; }
     .log-line { display:flex; padding:0 3px; border-radius:3px; }
     .log-line.is-error { background:var(--danger-soft); }
@@ -99,7 +99,7 @@
 
     function updateRange() {
         box.style.setProperty('--ln-w', (Math.max(2, String(lastId || 1).length) + 1) + 'ch');
-        rangeEl.textContent = firstId === null ? '' : `第 ${firstId}–${lastId - pending.length} 行 / 共 ${lastId} 行`;
+        rangeEl.textContent = firstId === null ? '' : `共 ${lastId} 行`;
     }
 
     function flush() {
