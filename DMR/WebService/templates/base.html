@@ -8,7 +8,7 @@
         <script>
           (function () {
             var t = localStorage.getItem('dmr_theme');
-            if (t === 'amber' || t === 'lavender' || t === 'sage') {
+            if (t === 'amber' || t === 'lavender' || t === 'sky') {
               document.documentElement.setAttribute('data-theme', t);
             }
           })();
@@ -57,17 +57,17 @@
           .power-dropdown {
             display: none;
             position: absolute; top: 100%; right: 0; margin-top: 6px;
-            min-width: 98px;
+            min-width: 74px;
             background: var(--card-bg, #1a1918); border: 1px solid var(--border-color, #333);
-            border-radius: 8px; padding: 6px; z-index: 100;
+            border-radius: 8px; padding: 5px; z-index: 100;
             box-shadow: 0 4px 16px rgba(0,0,0,0.45);
           }
           /* 下拉项占满下拉框宽度并文字居中。 */
           .power-dropdown .power-item {
             display: flex; align-items: center; justify-content: center;
-            box-sizing: border-box; height: 34px; width: 100%;
-            padding: 0 12px; margin: 0; background: none; border: none; border-radius: 6px;
-            font-family: inherit; font-size: 0.92rem; font-weight: bold; white-space: nowrap;
+            box-sizing: border-box; height: 32px; width: 100%;
+            padding: 0 8px; margin: 0; background: none; border: none; border-radius: 6px;
+            font-family: inherit; font-size: 0.9rem; font-weight: bold; white-space: nowrap;
             color: var(--accent-color); text-decoration: none; cursor: pointer; transition: background 0.15s;
           }
           .power-dropdown .power-item:hover { background: rgba(255,255,255,0.1); text-decoration: none; opacity: 1 !important; }
@@ -77,18 +77,18 @@
           .power-sep {
             height: 1px;
             background: var(--border-color, #333);
-            margin: 5px 2px;
+            margin: 4px 2px;
           }
           .theme-picker {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            padding: 6px 8px 4px;
+            gap: 6px;
+            padding: 3px 4px 2px;
           }
           .theme-dot {
-            width: 16px;
-            height: 16px;
+            width: 14px;
+            height: 14px;
             padding: 0;
             border-radius: 50%;
             border: 1px solid rgba(255,255,255,0.22);
@@ -151,7 +151,7 @@
                             <div class="theme-picker" role="group" aria-label="切换主题配色">
                                 <button type="button" class="theme-dot" data-theme-opt="amber" style="background:#ffae4b;" title="暖琥珀主题" onclick="setTheme('amber')"></button>
                                 <button type="button" class="theme-dot" data-theme-opt="lavender" style="background:#b79cff;" title="薰衣草紫主题" onclick="setTheme('lavender')"></button>
-                                <button type="button" class="theme-dot" data-theme-opt="sage" style="background:#82c496;" title="鼠尾草绿主题" onclick="setTheme('sage')"></button>
+                                <button type="button" class="theme-dot" data-theme-opt="sky" style="background:#6cb4ff;" title="雾蓝主题" onclick="setTheme('sky')"></button>
                             </div>
                             <div class="power-sep"></div>
                             <button class="power-item" id="item-restart" onclick="triggerRestart()" title="等待所有任务空闲后重启">
@@ -358,7 +358,7 @@
             });
         }
         function setTheme(name) {
-            if (name !== 'amber' && name !== 'lavender' && name !== 'sage') return;
+            if (name !== 'amber' && name !== 'lavender' && name !== 'sky') return;
             document.documentElement.setAttribute('data-theme', name);
             localStorage.setItem('dmr_theme', name);
             syncThemeDots();
