@@ -132,7 +132,7 @@ class WebApi:
             engine=None,
             host='0.0.0.0',
             port=5000,
-            force_login=True,
+            force_login=False,
             username='admin',
             password='admin',
             config_dir='./configs',

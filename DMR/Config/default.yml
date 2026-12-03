@@ -588,6 +588,6 @@ webui:
   # WebUI 监听端口（同一台机器运行多套配置目录时端口不可重复）
   port: 5000
   # 是否强制登录鉴权；host 设为 0.0.0.0 时强烈建议设为 true 并修改默认密码
-  force_login: true
+  force_login: false
   username: admin
   password: admin
