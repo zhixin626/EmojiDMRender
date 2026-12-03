@@ -43,6 +43,7 @@ def check_ffmpeg():
             print(f'\r已下载{i/16:.1f}MB.',end='')
             content += chunk
         print('')
+        os.makedirs('./tools', exist_ok=True)
         with open('./tools/ffmpeg-release-essentials.zip','wb') as f:
             f.write(content)
 
@@ -124,6 +125,7 @@ def check_biliup():
             file_dir = sorted(file_dir)[-1]
 
             # 文件归位
+            os.makedirs('./tools', exist_ok=True)
             shutil.move(f'.temp/{file_dir}/biliup.exe', './tools/biliup.exe')
 
             # 删除下载文件

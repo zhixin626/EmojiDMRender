@@ -53,7 +53,7 @@
 ### 基础环境
 - **系统**：Windows x64
 - **Python**：3.12（建议 3.10+）
-- **FFmpeg**：将 `ffmpeg` 与 `ffprobe` 加入系统 `PATH`（或在 `configs/global.yml` 的 `executable_tools_path` 中指定路径）
+- **FFmpeg / biliup**：程序优先查找项目 `tools/` 目录与系统 `PATH`；Windows 下如未检测到 `ffmpeg`/`ffprobe` 或 `biliup.exe`，首次运行到对应功能时会提示「**回车自动安装**」并自动下载解压到 `tools/`（也可自行将它们放到 `tools/` 或加入系统 `PATH`）
 - **显卡（推荐）**：NVIDIA 显卡与较新驱动（用于 `gpu_render` 硬解硬编与 GPU 合成；无 N 卡可在配置中改用 `engine: cpu_render` 与 `use_gpu_encode: false`）
 
 ### 安装步骤
@@ -71,7 +71,7 @@ py -3.12 -m venv venv
 .\venv\Scripts\playwright install chromium
 ```
 
-> **可选说明**：首次使用 B站登录或投稿时会自动下载 `tools/biliup.exe`；若封面配置开启了自动抽帧并需要人脸/睁眼优选，可将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`（未放置时自动跳过人脸打分，不影响正常抽帧）。
+> **可选模型**：若封面 `render_on_image` / `extract_frame` 需要 AI 人脸与睁眼优选打分，可将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`（未放置时会自动跳过人脸打分，仍可正常抽帧）。
 
 ---
 

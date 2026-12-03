@@ -16,7 +16,7 @@ dmr_engine_args:
 
 # 所有任务的默认流程开关（可在单个 <主播名>.yml 中覆盖）
 common_event_args:
-  # 录播分段完成后自动叠加弹幕生成弹幕版视频
+  # 录播分段结束后自动叠加弹幕生成弹幕版视频
   auto_render: true
   # 是否额外生成无弹幕纯净转码视频（通常按需在单任务中开启）
   auto_transcode: false
@@ -37,17 +37,15 @@ download_args:
       engine: auto
       # 延迟下播计时（秒）：主播短暂掉线或切流 3 分钟内重连仍合并为同一场直播
       stop_wait_time: 180
-      # 平台专属选流/看流参数（留空均使用默认策略；也可在单任务中按平台单独设置）：
+      # 平台专属选流/Cookie 参数（拉流与弹幕共享以下 Cookie；留空均走游客模式，不会自动扫描 .login_info/）：
       # stream_option:
-      #   stream_type: ~       # B站填 flv/hls/avc/hevc 等；抖音填 flv 或 hls；斗鱼留空
-      #   bilibili_cookies: ~  # 【仅B站】留空自动用 .login_info/bilibili.json，填 'None' 则不登录录最低画质
+      #   stream_type: ~       # 【B站/抖音】流格式偏好（如 flv/hls/avc/hevc）；斗鱼留空
+      #   bilibili_cookies: ~  # 【仅B站】填 .login_info/b站_<名>.json（不登录最高画质受限且弹幕用户名脱敏）
+      #   douyin_cookies: ~    # 【仅抖音】填 .login_info/抖音_<名>.json
       #   douyu_cookies: ~     # 【仅斗鱼】填 .login_info/斗鱼_<名>.json（不登录最高画质受限且 5 分钟断流）
     danmaku_args:
       # 是否同时录制 .jsonl 弹幕事件文件
       enable: true
-      # 弹幕 Cookie（留空按游客连接；B站不登录会脱敏用户名，抖音填 .login_info/抖音_<名>.json，斗鱼无需填写）
-      stream_option:
-        dm_cookie_path: ~
       # 下播时自动统计礼物/SC/上舰收益，供投稿简介 {revenue_summary} 与 {top_ranking} 使用
       statistics:
         enable: true
@@ -59,13 +57,10 @@ render_args:
   overlay:
     # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）；无 N 卡改用 cpu_render
     engine: gpu_render
-    # 硬件解码：auto（推荐）；无硬解改成 false
-    hwaccel: auto
-    # 视频编码器：hevc_nvenc / h264_nvenc（N卡），无 N 卡可改 libx264 / libx265
     # 视频编码格式与码率：h264（兼容性最好）或 h265（同画质体积更小，推荐）
     video_codec: h265
     video_bitrate: 6M
-    # true = 使用 N 卡硬件编解码；false = 纯 CPU（libx264/libx265）；gpu_render 固定使用 N 卡
+    # true = 使用 N 卡硬编/硬解（h264_nvenc / hevc_nvenc）；无 N 卡请改为 false（纯 CPU libx264 / libx265）
     use_gpu_encode: true
     # 音频按时间线重编码对齐（aac 320K 接近无损且防止网络卡顿造成音画不同步）
     audio_mode: aac
@@ -74,7 +69,7 @@ render_args:
     rescale_to_1080p: true
     # 画布方向：auto 按源视频自动判定横/竖屏；也可强制 landscape 或 portrait
     rescale_orientation: auto
-    # 彩色 Emoji 字体（默认 Segoe UI Emoji；也可放字体到 fonts/ 后填写，如 fonts/NotoColorEmoji.ttf）
+    # 彩色 Emoji 字体（默认 Segoe UI Emoji；也可放字体到 fonts/ 后填写，如 fonts/Noto-3D-128.ttf）
     emoji_font: Segoe UI Emoji
 
     # 滚动弹幕基础样式（其余样式与侧边礼物/SC 卡片直接继承 default.yml）
@@ -93,18 +88,19 @@ upload_args:
   bilibili:
     # B站网页接口上传引擎（支持追加分 P 与合集）
     engine: biliwebapi
-    # 默认 B站账号名（在 WebUI 登录后填写，如 b站_主账号）
+    # 默认 B站账号名（在 WebUI「Cookie 管理」登录后填写，如 b站_主账号）
     account: ~
     # 上传失败重试次数与并发线程数
     retry: 3
     limit: 3
-    # 1 = 自制，2 = 转载；no_reprint: 1 = 禁止转载
+    # 1 = 自制，2 = 转载；转载时请把 source 设为 '{STREAMER.URL}'，no_reprint: 1 = 禁止转载
     copyright: 1
     no_reprint: 1
-    # 封面默认配置
+    # 封面默认配置（默认 render_on_image：自动抽帧并叠加文字模板，抽帧失败自动回退为纯模板）
     cover:
-      # 默认模式（留空可在单任务中单独选择 extract_frame / render_template / render_on_image）
-      mode: ~
+      mode: render_on_image
+      # 自定义底图路径（留空 ~ 时自动从视频抽帧）
+      image: ~
       # 主字体与年份字体留空使用默认，也可填字体路径、系统字体名或文件名
       font: ~
       year_font: ~
@@ -127,12 +123,12 @@ upload_args:
       ==={p_n}===
       标题：{TITLE}
       开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
-      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
+      下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{STIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
       时长：{TOTALTIME}
       礼物：{revenue_summary}
       排名：{top_ranking}
 
-# 清理方式默认参数（1080 分钟 = 18 小时后执行）
+# 清理方式默认参数（delay 单位：分钟，1080 = 18 小时后执行）
 clean_args:
   send2trash:
     delay: 1080

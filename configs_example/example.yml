@@ -6,7 +6,7 @@ enable: false
 
 # 本任务的流程开关（省略的项会自动继承 global.yml / default.yml）
 common_event_args:
-  # 录制分段结束后自动渲染弹幕版视频
+  # 录制分段结束后自动叠加弹幕生成弹幕版视频
   auto_render: true
   # 是否同时生成无弹幕纯净转码视频
   auto_transcode: false
@@ -43,7 +43,7 @@ render_args:
       #   '31831236': ~          # 按 UID 匹配
       #   '房管小明': '#FF6699'  # 按昵称匹配并指定边框色
       vip_users: ~
-      # 按关键词包含屏蔽弹幕（纯文字匹配，示例：['打卡', '代练', '[广告]']）
+      # 按关键词包含屏蔽弹幕（纯文字匹配，不区分大小写，示例：['打卡', '代练', '[广告]']）
       filter_keywords: ~
 
 # 录制源与平台参数
@@ -58,11 +58,12 @@ download_args:
   # 录制文件保存目录
   output_dir: Tasks文件/示例主播
   stream_args:
-    # 平台专属选流/Cookie 选项（按主播实际所在平台按需取消注释）：
+    # 平台专属选流/Cookie 选项（拉流与弹幕共享此处的 Cookie；按主播所在平台按需取消注释，留空走游客模式）：
     # stream_option:
-    #   stream_type: flv                      # 【B站/抖音】流格式偏好，斗鱼留空
-    #   bilibili_cookies: ~                   # 【仅B站】观看 Cookie；写 'None' 则不登录录最低画质
-    #   douyu_cookies: .login_info/斗鱼_小号.json  # 【仅斗鱼】强烈建议登录，防 5 分钟断流与限画质
+    #   stream_type: flv                       # 【B站/抖音】流格式偏好（flv/hls/avc/hevc）；斗鱼留空
+    #   bilibili_cookies: .login_info/b站_主账号.json   # 【仅B站】防画质受限与弹幕用户名脱敏；留空走游客
+    #   douyin_cookies: .login_info/抖音_小号.json      # 【仅抖音】弹幕/拉流 Cookie；留空走游客
+    #   douyu_cookies: .login_info/斗鱼_小号.json       # 【仅斗鱼】强烈建议登录，防 5 分钟断流与限画质
     advanced_args:
       # 无法解析流分辨率时的兜底尺寸，不会强制缩放原视频
       default_resolution: [1920, 1080]
@@ -71,13 +72,6 @@ download_args:
       #   enabled: true
       #   ranges:
       #     - {start: '19:55', end: '20:15', interval: 15}
-  danmaku_args:
-    stream_option:
-      # 弹幕 Cookie（按平台按需取消注释）：
-      #   B站：填 .login_info/b站_账号.json（避免用户名被 *** 脱敏）
-      #   抖音：填 .login_info/抖音_账号.json
-      #   斗鱼：公开弹幕无需配置，保持 ~
-      dm_cookie_path: ~
 
 # 自动投稿设置（需先在上方开启 common_event_args.auto_upload: true）
 upload_args:
@@ -85,20 +79,23 @@ upload_args:
   dm_video:
     # 投稿目标平台：bilibili 或 acfun
     target: bilibili
-    # 账号名（对应 WebUI 中新增账号后的文件名 .login_info/<account>.json）
+    # 账号名（必填！对应 WebUI「Cookie 管理」保存的 .login_info/<account>.json）
     account: b站_主账号
-    # B站分区号（如 65 网络游戏、171 电子竞技、172 手游、17 单机游戏）
+    # 是否转载（1 自制，2 转载）；转载时建议把 source 填为 '{STREAMER.URL}'
+    # copyright: 2
+    # source: '{STREAMER.URL}'
+    # B站分区 tid（可在 WebUI「配置 → 投稿速查」中实时搜索并复制）
     tid: 65
-    # 封面设置（可选模式：extract_frame / render_template / render_on_image / ~）
+    # 封面设置（默认 render_on_image：自动抽帧并叠加文字，抽帧失败自动回退纯模板）
     cover:
-      mode: render_template
+      mode: render_on_image
       name: '{STREAMER.NAME}'
-      name_color: '#83C167'
-    # 稿件标题、动态与标签（标签用英文逗号分隔）
-    title: '[{STREAMER.NAME}] {STIME.MONTH}月{STIME.DAY}日直播回放(弹幕版)'
-    dynamic: '{STREAMER.NAME} {STIME.YEAR}年{STIME.MONTH}月{STIME.DAY}日直播回放来啦！'
+      name_color: '#FFFFFF'
+    # 稿件标题、动态与标签（标签用英文逗号分隔；常用占位符可在 WebUI「投稿速查」查看）
+    title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
+    dynamic: '{STREAMER.NAME} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日直播回放来啦！'
     tag: 直播回放
-    # 可选：自动加入指定的 B站合集
+    # 可选：自动加入指定的 B站合集（season_id 可在 WebUI「投稿速查」查询并一键复制）
     # add_to_list: true
     # season_id: 123456
     # 自动向同日/同月已有稿件追加分 P（可选 daily / monthly / ~）
@@ -107,15 +104,15 @@ upload_args:
     watermark: 0
     space_hidden: 0
 
-# 自动清理设置（按文件角色配置 method：send2trash 回收站 / delete 永久删除 / move 移动目录）
+# 自动清理设置（按文件角色配置 method：send2trash 回收站 / delete 永久删除 / move 移动目录；delay 单位为分钟，省略继承 global.yml）
 clean_args:
-  # 原始录播分段（默认按 global.yml 延迟 18 小时移入回收站）
+  # 原始录播分段（继承 global.yml 默认延迟 1080 分钟 = 18 小时后移入回收站）
   raw_video:
     method: send2trash
-  # .jsonl 弹幕文件（注意：务必等渲染与下播统计不再使用后才会被清理）
+  # .jsonl 弹幕文件（务必等渲染与下播统计不再使用后才会被清理）
   danmaku_file:
     method: send2trash
-  # 下播无损合并成功后留下的零散源分段（delay: 0 表示合并完立即移入回收站）
+  # 下播无损合并成功后留下的零散源分段（delay: 0 分钟表示合并完立即移入回收站）
   merge_source:
     method: send2trash
     delay: 0
