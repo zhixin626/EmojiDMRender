@@ -41,6 +41,19 @@
     let loadingOlder = false;
     const LOG_HEAD_RE = /^(\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d+)?\])(\[(INFO|WARNING|WARN|ERROR|CRITICAL|DEBUG)\])(:\s*)(.*)$/;
     const TASK_TAG_RE = /^(\[[^\]]{1,40}\])(\s*)(.*)$/;
+    const TASK_NAMES = {{ (task_names or []) | tojson }}.slice().sort((a, b) => b.length - a.length);
+    const TASK_BOUNDARY_RE = /^[\s:：,，(（\[【\-]/;
+
+    function matchBareTask(msg) {
+        for (const name of TASK_NAMES) {
+            if (!name || !msg.startsWith(name)) continue;
+            const rest = msg.slice(name.length);
+            if (!rest || TASK_BOUNDARY_RE.test(rest)) {
+                return [name, rest];
+            }
+        }
+        return null;
+    }
 
     function renderLogLine(lineEl, textEl, rawText) {
         const m = LOG_HEAD_RE.exec(rawText || '');
@@ -75,9 +88,17 @@
             taskEl.className = 'log-task';
             taskEl.textContent = tm[1];
             textEl.append(taskEl, document.createTextNode(tm[2] + tm[3]));
-        } else {
-            textEl.append(document.createTextNode(msg));
+            return;
         }
+        const bm = matchBareTask(msg);
+        if (bm) {
+            const taskEl = document.createElement('span');
+            taskEl.className = 'log-task';
+            taskEl.textContent = bm[0];
+            textEl.append(taskEl, document.createTextNode(bm[1]));
+            return;
+        }
+        textEl.append(document.createTextNode(msg));
     }
 
     function linesFragment(records) {
