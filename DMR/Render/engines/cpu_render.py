@@ -28,6 +28,7 @@ from ..sprite.atlas import (
     build_atlas,
     detect_platform,
     empty_atlas,
+    log_render_finish,
     log_render_start,
 )
 
@@ -197,24 +198,17 @@ class CpuRender(BaseRender):
                 result = self._render(video, output, progress_cb=progress_cb, **merged)
             video_seconds = result["frames"] / result["frame_rate"]
             wall_s = float(result.get("wall_s") or 0.0)
-            details = [
+            log_render_finish(
+                self.logger,
+                video,
+                result["output"],
+                result,
                 format_size(os.path.getsize(result["output"])),
-                f"视频 {format_hms(video_seconds)}",
-                f"用时 {format_hms(wall_s)}（{video_seconds / max(wall_s, 1e-9):.1f} 倍速）",
-            ]
-            if result.get("av_difference") is not None:
-                details.append(f"音画差 {result['av_difference']:.2f} 秒")
-            lines = [f"渲染完成（CPU）：{result['output']}", "  " + "，".join(details)]
-            if issues:
-                lines.append(
-                    "  过程中："
-                    + "、".join(
-                        f"{kind} {count} {'个' if kind == '缺字' else '次'}"
-                        for kind, count in issues.items()
-                    )
-                    + "（详见上方）"
-                )
-            self.logger.info("\n".join(lines))
+                format_hms(video_seconds),
+                format_hms(wall_s),
+                label="CPU",
+                issues=issues,
+            )
             output_info = self.output_info(
                 video,
                 result["output"],

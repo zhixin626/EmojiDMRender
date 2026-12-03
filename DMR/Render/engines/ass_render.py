@@ -362,6 +362,7 @@ class AssRender(BaseRender):
         duration=None,
         progress_cb=None,
         canvas_resolution=None,
+        taskname: str | None = None,
     ):
         ffmpeg_args = [self.ffmpeg, "-y", *self.hwaccel_args]
         scale_args = [] if self.rescale_to_1080p else ["-noautoscale"]
@@ -411,7 +412,8 @@ class AssRender(BaseRender):
             "48000",
             output,
         ]
-        self.logger.info("开始渲染: %s", output)
+        tag = f"[{taskname}] " if taskname else ""
+        self.logger.info("%s开始渲染：%s", tag, output)
         return self.raw_ffmpeg.call_ffmpeg(
             ffmpeg_args, progress_cb=progress_cb, duration=duration
         )
@@ -468,6 +470,7 @@ class AssRender(BaseRender):
                 duration=getattr(video, "duration", None),
                 progress_cb=progress_cb,
                 canvas_resolution=canvas_resolution,
+                taskname=getattr(video, "taskname", None),
             )
         finally:
             try:

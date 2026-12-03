@@ -2,16 +2,24 @@
 
 {% block content %}
 <style>
-    #console-box { background:#111; color:#ddd; padding:12px; border-radius:6px; height:70vh; overflow-y:auto; overflow-x:hidden;
-                   font-family:Consolas,monospace; font-size:0.85rem; line-height:1.5; }
-    .log-line { display:flex; }
-    .log-no { flex:none; min-width:7ch; padding-right:1ch; text-align:right; color:#666; user-select:none; }
+    #console-box { background:var(--surface-bg); color:var(--text-color); border:1px solid var(--border-color); padding:12px; border-radius:6px; height:70vh; overflow-y:auto; overflow-x:hidden;
+                   font-family:Consolas,monospace; font-size:0.85rem; line-height:1.5; --ln-w:3ch; }
+    .log-line { display:flex; padding:0 3px; border-radius:3px; }
+    .log-line.is-error { background:var(--danger-soft); }
+    .log-line.is-warn { background:rgba(229, 169, 76, 0.08); }
+    .log-no { flex:none; width:var(--ln-w); text-align:left; color:var(--text-muted); opacity:0.65; border-right:1px solid var(--border-color); margin-right:1ch; padding-right:0.6ch; user-select:none; }
     .log-text { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .log-ts { color:var(--text-muted); opacity:0.72; }
+    .log-lvl { font-weight:600; }
+    .log-lvl-info, .log-lvl-debug { color:var(--text-muted); font-weight:normal; }
+    .log-lvl-warn { color:var(--warn-color); }
+    .log-lvl-err { color:var(--danger-color); }
+    .log-task { color:var(--accent-text); font-weight:600; }
 </style>
 <div class="card">
     <h2>控制台日志
-        <span id="log-status" style="font-size:0.8rem;font-weight:normal;color:#888;"></span>
-        <span id="log-range" style="font-size:0.8rem;font-weight:normal;color:#888;"></span>
+        <span id="log-status" style="font-size:0.8rem;font-weight:normal;color:var(--text-muted);"></span>
+        <span id="log-range" style="font-size:0.8rem;font-weight:normal;color:var(--text-muted);"></span>
     </h2>
     <div id="console-box"></div>
 </div>
@@ -31,6 +39,46 @@
     let lastId = 0;
     let es = null;
     let loadingOlder = false;
+    const LOG_HEAD_RE = /^(\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d+)?\])(\[(INFO|WARNING|WARN|ERROR|CRITICAL|DEBUG)\])(:\s*)(.*)$/;
+    const TASK_TAG_RE = /^(\[[^\]]{1,40}\])(\s*)(.*)$/;
+
+    function renderLogLine(lineEl, textEl, rawText) {
+        const m = LOG_HEAD_RE.exec(rawText || '');
+        if (!m) {
+            textEl.textContent = rawText;
+            return;
+        }
+        const [, ts, lvlTag, lvl, sep, msg] = m;
+        const tsEl = document.createElement('span');
+        tsEl.className = 'log-ts';
+        tsEl.textContent = ts;
+
+        const lvlEl = document.createElement('span');
+        if (lvl === 'ERROR' || lvl === 'CRITICAL') {
+            lvlEl.className = 'log-lvl log-lvl-err';
+            lineEl.classList.add('is-error');
+        } else if (lvl === 'WARNING' || lvl === 'WARN') {
+            lvlEl.className = 'log-lvl log-lvl-warn';
+            lineEl.classList.add('is-warn');
+        } else if (lvl === 'DEBUG') {
+            lvlEl.className = 'log-lvl log-lvl-debug';
+        } else {
+            lvlEl.className = 'log-lvl log-lvl-info';
+        }
+        lvlEl.textContent = lvlTag;
+
+        textEl.append(tsEl, lvlEl, document.createTextNode(sep));
+
+        const tm = TASK_TAG_RE.exec(msg);
+        if (tm) {
+            const taskEl = document.createElement('span');
+            taskEl.className = 'log-task';
+            taskEl.textContent = tm[1];
+            textEl.append(taskEl, document.createTextNode(tm[2] + tm[3]));
+        } else {
+            textEl.append(document.createTextNode(msg));
+        }
+    }
 
     function linesFragment(records) {
         const fragment = document.createDocumentFragment();
@@ -42,7 +90,7 @@
             no.className = 'log-no';
             text.className = 'log-text';
             no.textContent = item.id;
-            text.textContent = item.text;
+            renderLogLine(line, text, item.text);
             line.append(no, text);
             fragment.append(line);
         }
@@ -50,6 +98,7 @@
     }
 
     function updateRange() {
+        box.style.setProperty('--ln-w', (Math.max(2, String(lastId || 1).length) + 1) + 'ch');
         rangeEl.textContent = firstId === null ? '' : `第 ${firstId}–${lastId - pending.length} 行 / 共 ${lastId} 行`;
     }
 

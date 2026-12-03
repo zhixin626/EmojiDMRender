@@ -248,6 +248,8 @@ class Uploader():
                 return
 
             files = task['files']
+            taskname = (getattr(files[0], 'taskname', None) if files else None) or str(task.get('source', '')).split('/', 1)[-1]
+            tag = f"[{taskname}] " if taskname else ""
             retry = upload_args.get('retry', 0)
             status = info = None
             extra = None        # 引擎失败时可能返回的第三元素（如 biliwebapi 带回生成的封面路径）
@@ -259,7 +261,7 @@ class Uploader():
             while retry >= 0:
                 try:
                     self.logger.info(
-                        f"正在将投稿任务交给 {task['engine']} 处理: "
+                        f"{tag}正在将投稿任务交给 {task['engine']} 处理: "
                         f"{[f.path for f in files]} (账号: {upload_args.get('account')})"
                     )
                     # logging.debug(task)
@@ -289,10 +291,10 @@ class Uploader():
                 if status or self.stoped:
                     break
                 elif retry < 0:
-                    self.logger.warning(f'上传 {[f.path for f in files]} 时出现错误，跳过上传.')
+                    self.logger.warning(f'{tag}上传 {[f.path for f in files]} 时出现错误，跳过上传.')
                     break
                 else:
-                    self.logger.warning(f'上传 {[f.path for f in files]} 时出现错误，即将重传.')
+                    self.logger.warning(f'{tag}上传 {[f.path for f in files]} 时出现错误，即将重传.')
                     self.logger.debug(info)
                     time.sleep(60)
             

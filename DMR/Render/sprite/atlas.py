@@ -311,26 +311,31 @@ class EventScanner:
         return visible
 
 
+def _video_task_tag(video) -> str:
+    taskname = getattr(video, "taskname", None) or getattr(
+        getattr(video, "streamer", None), "name", None
+    )
+    return f"[{taskname}] " if taskname else ""
+
+
 def log_render_start(
     target_logger, video, source, plan, frame_rate, duration, kwargs, label: str = ""
 ) -> None:
-    """One block with everything the render is about to use."""
+    """Log render parameters as a single concise INFO line (fonts/layout at DEBUG)."""
     prefix = f"（{label}）" if label else ""
-    lines = [f"开始渲染{prefix}：{source.name}"]
-    danmaku = getattr(video, "dm_file_id", None)
+    parts = [f"{_video_task_tag(video)}开始渲染{prefix}：{source.name}"]
     if kwargs.get("without_danmaku") or not plan:
-        lines.append("  弹幕：不烧弹幕")
+        parts.append("不烧弹幕")
     else:
         events = plan.get("events", [])
-        name = os.path.basename(str(danmaku)) if danmaku else "渲染计划"
-        lines.append(f"  弹幕：{name}，显示 {len(events)} 条")
+        parts.append(f"弹幕 {len(events)} 条")
     if duration > 0:
-        note = "（按时间线修正）" if kwargs.get("timeline_corrected") else ""
+        note = "（时间线修正）" if kwargs.get("timeline_corrected") else ""
         if kwargs.get("max_seconds") and float(kwargs["max_seconds"]) < duration:
-            note += f"，只渲染前 {format_hms(float(kwargs['max_seconds']))}"
-        lines.append(f"  时长：{format_hms(duration)}{note}")
+            note += f"，前 {format_hms(float(kwargs['max_seconds']))}"
+        parts.append(f"时长 {format_hms(duration)}{note}")
     canvas = kwargs.get("canvas_resolution") or getattr(video, "resolution", None)
-    size = f"{canvas[0]}x{canvas[1]}，" if canvas else ""
+    size = f"{canvas[0]}x{canvas[1]} " if canvas else ""
     enc = resolve_encoding(
         video_codec=kwargs.get("video_codec", "h265"),
         video_bitrate=kwargs.get("video_bitrate", "6M"),
@@ -339,12 +344,14 @@ def log_render_start(
         audio_bitrate=kwargs.get("audio_bitrate", "320K"),
         gpu_only=(label != "CPU"),
     )
-    lines.append(
-        f"  输出：{size}{frame_rate:g} 帧；视频 {enc.vencoder}"
-        f"{' ' + enc.video_bitrate if enc.video_bitrate else ''}；音频 {enc.aencoder}"
+    parts.append(
+        f"{size}{frame_rate:g}fps {enc.vencoder}"
+        f"{' ' + enc.video_bitrate if enc.video_bitrate else ''} / {enc.aencoder}"
         f"{' ' + enc.audio_bitrate if enc.audio_bitrate else ''}"
     )
-    if plan and not kwargs.get("without_danmaku"):
+    target_logger.info(" | ".join(parts))
+
+    if plan and not kwargs.get("without_danmaku") and target_logger.isEnabledFor(logging.DEBUG):
         fonts = []
         for event in plan.get("events", []):
             visual = event.get("visual") or {}
@@ -355,8 +362,47 @@ def log_render_start(
                     fonts.append(font)
         layout = resolve_layout_engine()
         emoji = os.path.basename(resolve_emoji_font(kwargs.get("emoji_font")))
-        lines.append(
-            f"  字体：{'、'.join(fonts) or '默认'}；emoji {emoji}；排版 {layout}"
-            + ("（不支持肤色和组合 emoji，只画基础 emoji）" if layout == "BASIC" else "")
+        target_logger.debug(
+            "%s字体：%s；emoji %s；排版 %s%s",
+            _video_task_tag(video),
+            "、".join(fonts) or "默认",
+            emoji,
+            layout,
+            "（BASIC）" if layout == "BASIC" else "",
         )
-    target_logger.info("\n".join(lines))
+
+
+def log_render_finish(
+    target_logger,
+    video,
+    output_path: str,
+    result: dict,
+    size_str: str,
+    duration_str: str,
+    wall_str: str,
+    *,
+    label: str = "",
+    issues: dict | None = None,
+) -> None:
+    """Log render completion as a single concise INFO line; omit negligible A/V diff."""
+    video_seconds = result["frames"] / result["frame_rate"]
+    wall_s = float(result.get("wall_s") or 0.0)
+    prefix = f"（{label}）" if label else ""
+    parts = [
+        f"{_video_task_tag(video)}渲染完成{prefix}：{output_path}",
+        size_str,
+        f"时长 {duration_str}",
+        f"用时 {wall_str}（{video_seconds / max(wall_s, 1e-9):.1f}x）",
+    ]
+    av_diff = result.get("av_difference")
+    if av_diff is not None and abs(float(av_diff)) >= 0.05:
+        parts.append(f"音画差 {float(av_diff):.2f}s")
+    if issues:
+        parts.append(
+            "过程异常："
+            + "、".join(
+                f"{kind} {count} {'个' if kind == '缺字' else '次'}"
+                for kind, count in issues.items()
+            )
+        )
+    target_logger.info(" | ".join(parts))
