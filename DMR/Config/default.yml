@@ -90,7 +90,7 @@ download_args:
       # 是否录制视频流（false 时仅录弹幕）
       enable: True
       # 录制引擎：auto（推荐自动选择）/ ffmpeg / streamgears
-      # 注意：streamgears 不支持 B站 HLS/fMP4 流；PC 推流建议 ffmpeg，抖音手机竖屏/波动流建议 streamgears 或 auto
+      # 说明：auto 模式下 FLV 流自动走 streamgears，HLS/fMP4（.m3u8）流自动走 ffmpeg（streamgears 不支持 HLS/fMP4）
       engine: auto
       # 输出容器格式（flv / mp4 / ts）；留空由程序按引擎自动决定（streamgears→flv，ffmpeg 录 HLS/fMP4→mp4）
       output_format:
