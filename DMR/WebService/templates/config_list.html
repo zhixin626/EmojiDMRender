@@ -378,7 +378,6 @@
                     <thead>
                         <tr>
                             <th class="col-left">CDN</th>
-                            <th class="col-left">名称</th>
                             <th class="col-left">实际节点</th>
                             <th class="col-center">首包</th>
                             <th class="col-center">帧率</th>
@@ -387,7 +386,7 @@
                         </tr>
                     </thead>
                     <tbody id="douyu-probe-tbody">
-                        <tr><td colspan="7" style="color:var(--text-muted);text-align:center;">填入开播房间号（或点「热度榜 Top10」选房）后开始测速</td></tr>
+                        <tr><td colspan="6" style="color:var(--text-muted);text-align:center;">填入开播房间号（或点「热度榜 Top10」选房）后开始测速</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -989,7 +988,7 @@
         statusEl.style.color = 'var(--accent-text)';
         statusEl.textContent = '正在测速（共 ' + duration + ' 秒），请稍候...';
         roomBox.style.display = 'none';
-        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">正在并发测速中（共 ' + duration + ' 秒）...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;">正在并发测速中（共 ' + duration + ' 秒）...</td></tr>';
 
         fetch('/api/douyu/cdn_probe', {
             method: 'POST',
@@ -1004,7 +1003,7 @@
                     statusEl.style.display = 'block';
                     statusEl.style.color = 'var(--danger-color)';
                     statusEl.textContent = (d && d.message) ? d.message : '测线失败';
-                    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--danger-color);text-align:center;">' + esc(statusEl.textContent) + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--danger-color);text-align:center;">' + esc(statusEl.textContent) + '</td></tr>';
                     return;
                 }
                 statusEl.style.display = 'none';
@@ -1017,7 +1016,7 @@
 
                 var rows = d.results || [];
                 if (!rows.length) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">未获取到可用线路</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;">未获取到可用线路</td></tr>';
                     return;
                 }
                 tbody.innerHTML = rows.map(function (item) {
@@ -1036,7 +1035,6 @@
                         : ('<span style="color:' + (item.max_gap_s >= 1.5 ? 'var(--warn-color)' : 'inherit') + ';">' + item.max_gap_s + ' s</span>');
                     return '<tr>' +
                         '<td class="col-left">' + cdnBtn + '</td>' +
-                        '<td class="col-left">' + esc(item.name || '') + '</td>' +
                         '<td class="col-left" style="font-size:0.8rem;color:var(--text-muted);" title="' + esc(item.actual_cdn || '') + '">' + actualCell + '</td>' +
                         '<td class="col-center">' + ttfbCell + '</td>' +
                         '<td class="col-center">' + fpsCell + '</td>' +

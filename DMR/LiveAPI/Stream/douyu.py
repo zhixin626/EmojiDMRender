@@ -497,15 +497,6 @@ class DouyuUtils:
         }
 
 
-DOUYU_DEFAULT_CDNS = [
-    ("hw-h5", "华为云"),
-    ("tct-h5", "腾讯云"),
-    ("ws-h5", "网宿"),
-    ("hs-h5", "火山引擎"),
-    ("ali-h5", "阿里云"),
-]
-
-
 def _extract_douyu_room_id(room_input: str) -> str:
     text = str(room_input or "").strip()
     if not text:
@@ -788,9 +779,11 @@ def probe_douyu_cdns(
 
     cdn_map: dict[str, str] = {}
     cached_infos: dict[str, dict[str, Any]] = {}
+    last_seed_info = None
     for seed_cdn in ("hw-h5", "tct-h5"):
         try:
             seed_info = api.get_play_info_for_cdn(seed_cdn, douyu_cookies=use_cookies)
+            last_seed_info = seed_info
             cached_infos[seed_cdn] = seed_info
             for entry in seed_info.get("cdnsWithName") or []:
                 code = str(entry.get("cdn") or "").strip()
@@ -801,12 +794,13 @@ def probe_douyu_cdns(
         except Exception:
             continue
 
-    for code, label in DOUYU_DEFAULT_CDNS:
-        if code not in cdn_map:
-            cdn_map[code] = label
+    if not cdn_map and last_seed_info and last_seed_info.get("rtmp_cdn"):
+        fallback_code = str(last_seed_info["rtmp_cdn"]).strip()
+        cdn_map[fallback_code] = fallback_code
 
     results = []
     jobs = []
+    probed_actual_cdns: set[str] = set()
     headers = api.get_stream_header()
     for code, label in cdn_map.items():
         try:
@@ -814,6 +808,10 @@ def probe_douyu_cdns(
                 code, douyu_cookies=use_cookies
             )
             actual_cdn = str(info.get("rtmp_cdn") or "")
+            if actual_cdn and actual_cdn in probed_actual_cdns:
+                continue
+            if actual_cdn:
+                probed_actual_cdns.add(actual_cdn)
             stream_url = f"{info['rtmp_url']}/{info['rtmp_live']}"
             host = urlparse(stream_url).netloc or ""
             is_scdn = actual_cdn.startswith("scdn")
