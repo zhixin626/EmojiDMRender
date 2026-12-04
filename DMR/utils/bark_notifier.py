@@ -1,4 +1,3 @@
-# bark_notifier.py
 import logging
 import os
 import threading
