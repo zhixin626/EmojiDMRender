@@ -984,11 +984,9 @@
         closeDouyuHotRooms();
         btn.disabled = true;
         btn.textContent = '测速中...';
-        statusEl.style.display = 'block';
-        statusEl.style.color = 'var(--accent-text)';
-        statusEl.textContent = '正在测速（共 ' + duration + ' 秒），请稍候...';
+        statusEl.style.display = 'none';
         roomBox.style.display = 'none';
-        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;">正在并发测速中（共 ' + duration + ' 秒）...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);text-align:center;">正在测速...</td></tr>';
 
         fetch('/api/douyu/cdn_probe', {
             method: 'POST',
