@@ -27,7 +27,8 @@
 *.dll
 
 /emoji_pack/
-/models/
+/models/*
+!/models/face_landmarker.task
 /**/__pycache__/
 
 # Assets committed for documentation (such as README comparison images).

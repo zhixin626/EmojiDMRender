@@ -154,19 +154,29 @@ def _open(p, platform: str, account: str, headless: bool, offscreen: bool = Fals
     if offscreen:
         # 有界面但放到屏幕外：比无界面模式更像真人访问，不容易被风控识别
         args.append('--window-position=-32000,-32000')
-    return p.chromium.launch_persistent_context(
-        str(directory),
-        headless=headless,
-        viewport={'width': 1280, 'height': 800},
-        args=args,
-    )
+    errors: list[Exception] = []
+    # 优先用 Playwright 自带 Chromium（已有用户环境不受影响）；未安装时自动复用系统 Edge 或 Chrome
+    for options in ({}, {'channel': 'msedge'}, {'channel': 'chrome'}):
+        try:
+            return p.chromium.launch_persistent_context(
+                str(directory),
+                headless=headless,
+                viewport={'width': 1280, 'height': 800},
+                args=args,
+                **options,
+            )
+        except Exception as exc:
+            errors.append(exc)
+    raise RuntimeError(
+        '无法启动 Chromium、Edge 或 Chrome，请确认系统已安装 Edge/Chrome，或执行 playwright install chromium'
+    ) from errors[0]
 
 
 def _sync_playwright():
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
-        raise RuntimeError('Playwright 未安装，请先执行 pip install playwright 和 playwright install chromium')
+        raise RuntimeError('Playwright 未安装，请先执行 pip install -r requirements.txt')
     return sync_playwright()
 
 

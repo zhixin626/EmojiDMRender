@@ -14,7 +14,7 @@
 ### 2. WebUI 表情图鉴收藏与增量更新
 内置 `/emojis` 表情图鉴页，可按平台浏览、搜索所有本地与在线同步的官方/房间/隐藏/限时表情，支持只增不删的**增量检查更新**。
 
-<img src="assets/webui-emoji-douyin.jpg" width="420" alt="WebUI 抖音表情图鉴"> <img src="assets/webui-emoji-bilibili.jpg" width="420" alt="WebUI B站表情图鉴">
+<img src="assets/webui-emoji-douyin.jpg" width="560" alt="WebUI 抖音表情图鉴">
 
 ### 3. 礼物 / SC / 上舰圆角面板
 支持左右自由配置（默认左侧 SuperChat、右侧礼物与上舰），按金额自动匹配配色与停留时长，并支持同人连续送礼合并累加（如 `送出 跑车 ×3`）。
@@ -37,8 +37,6 @@
   <img src="assets/cover-modes.jpg" width="840" alt="三种自动封面模式：抽帧、模板渲染、渲染在抽帧之上">
 
 - **WebUI 管理（默认 `http://127.0.0.1:5000`）**：任务启停与配置差异热生效、内置**投稿速查**（实时查询 B站分区 `tid` / 合集 `season_id` / 一键同步合集标题 / 常用占位符）、多平台账号扫码与续期、实时彩色日志流，以及三套可切换暗色主题。
-
-<img src="assets/webui-record.jpg" width="280" alt="WebUI 录制监控页"> <img src="assets/webui-queue.jpg" width="280" alt="WebUI 队列状态页"> <img src="assets/webui-config.jpg" width="280" alt="WebUI 配置管理页">
 
 ---
 
@@ -75,12 +73,7 @@ cd EmojiDMRender
 # 2. 创建虚拟环境并安装依赖
 py -3.12 -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
-
-# 3. 安装浏览器内核（用于 WebUI 扫码登录抖音 / 斗鱼 / AcFun 及斗鱼表情同步）
-.\venv\Scripts\playwright install chromium
 ```
-
-> **可选模型**：若封面 `render_on_image` / `extract_frame` 需要 AI 人脸与睁眼优选打分，可将 MediaPipe 的 `face_landmarker.task` 模型放到 `models/face_landmarker.task`（不放时自动跳过人脸打分，仍可正常抽帧）。
 
 ### 2. 快速开始
 
