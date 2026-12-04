@@ -357,10 +357,10 @@
                 <input id="douyu-probe-room" placeholder="输入斗鱼房间号或链接" style="flex:1;min-width:180px;">
                 <button id="douyu-hot-btn" onclick="loadDouyuHotRooms()">热度榜 Top10</button>
                 <select id="douyu-probe-duration" style="width:auto;">
-                    <option value="5" selected>共 5 秒</option>
-                    <option value="10">共 10 秒</option>
-                    <option value="30">共 30 秒</option>
-                    <option value="60">共 60 秒</option>
+                    <option value="5" selected>5 秒</option>
+                    <option value="10">10 秒</option>
+                    <option value="30">30 秒</option>
+                    <option value="60">60 秒</option>
                 </select>
                 <button id="douyu-probe-start" class="btn-primary" onclick="runDouyuCdnProbe()">开始测速</button>
             </div>
@@ -1009,7 +1009,7 @@
                 roomBox.style.display = 'block';
                 roomBox.innerHTML = '房间：' + esc(rm.uname || '') + ' (' + esc(rm.rid || '') + ')' +
                     (rm.title ? ' - ' + esc(rm.title) : '') +
-                    ' | 共 ' + d.duration + ' 秒' +
+                    ' | ' + d.duration + ' 秒' +
                     (d.logged_in ? ' | 登录态' : ' | 游客态');
 
                 var rows = d.results || [];
