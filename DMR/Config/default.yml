@@ -107,8 +107,10 @@ download_args:
       #       留空（~）或文件不存在时程序不会自动去 .login_info/ 查找，而是以游客身份连接：
       #       游客身份可能导致弹幕拉取不全（B站用户名脱敏）、画质不高、连接频繁断开。
       #       注：如开启了自动上传（auto_upload），任务启动前还会单独检查 upload_args 中的上传 Cookie，缺失时将停止任务并提示去 WebUI 配置。
+      #   - douyu_cdn（斗鱼）：指定斗鱼拉流 CDN 线路（留空默认 hw-h5；可选 tct-h5 / ws-h5 / hs-h5 / ali-h5 等，可在 WebUI「配置 → 斗鱼测线」对比）
       stream_option:
         stream_type: ~
+        douyu_cdn: ~
         bilibili_cookies: ~
         douyu_cookies: ~
         douyin_cookies: ~

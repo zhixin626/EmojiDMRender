@@ -123,6 +123,7 @@ from DMR.utils.console_buffer import (
 from DMR.utils.bili_season import list_seasons, list_zones, sync_section_episode_titles
 from DMR.utils.session_record import encode_dt, humanize_dt
 from DMR.Login import CookieManager
+from DMR.LiveAPI.Stream.douyu import probe_douyu_cdns
 from DMR.EmojiPack import bilibili as emoji_bilibili, douyin as emoji_douyin, douyu as emoji_douyu, common as emoji_common
 
 class WebApi:
@@ -576,6 +577,50 @@ class WebApi:
             except Exception as e:
                 return {'ok': False, 'account': acc, 'accounts': accounts, 'message': f'拉取合集失败: {e}'}
             return {'ok': True, 'account': acc, 'accounts': accounts, 'seasons': seasons}
+
+        @app.route('/api/douyu/cdn_probe', methods=['POST'])
+        @self.login_required
+        def douyu_cdn_probe_api():
+            data = request.get_json(silent=True) or {}
+            room = (data.get('room') or '').strip()
+            try:
+                duration = float(data.get('duration', 5.0))
+            except (TypeError, ValueError):
+                duration = 5.0
+            duration = max(3.0, min(8.0, duration))
+
+            task_rooms = []
+            dmr = getattr(self.engine, 'dmr', None)
+            task_configs = getattr(getattr(dmr, 'config', None), 'task_configs', None) or {}
+            for taskname, cfg in task_configs.items():
+                dl_args = (cfg or {}).get('download_args') or {}
+                url = str(dl_args.get('url') or '')
+                if 'douyu.com' not in url.lower():
+                    continue
+                stream_opt = (dl_args.get('stream_args') or {}).get('stream_option') or {}
+                task_rooms.append({
+                    'taskname': taskname,
+                    'url': url,
+                    'douyu_cookies': stream_opt.get('douyu_cookies'),
+                })
+
+            fallback_cookie = None
+            cm = CookieManager()
+            douyu_cookies_list = [
+                item for item in cm.list_cookies()
+                if item.get('platform') == 'douyu' and item.get('filename')
+            ]
+            if douyu_cookies_list:
+                valid = [c for c in douyu_cookies_list if c.get('status') != 'expired']
+                chosen = valid[0] if valid else douyu_cookies_list[0]
+                fallback_cookie = str(cm.login_info_dir / chosen['filename'])
+
+            return probe_douyu_cdns(
+                room=room or None,
+                douyu_cookies=fallback_cookie,
+                duration=duration,
+                task_rooms=task_rooms,
+            )
 
         # ---- 表情包检查：查缺失 -> 前端展示 -> 用户确认后再下载 ----
         EMOJI_PLATFORMS = [

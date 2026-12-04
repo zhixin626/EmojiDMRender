@@ -11,7 +11,7 @@ import requests
 import jsengine
 
 from typing import Any, Union
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from DMR.utils import random_user_agent
 
@@ -328,19 +328,42 @@ class douyu(BaseAPI):
         return play_data['data']
 
 
-    def get_stream_urls(self, douyu_cookies=None, **kwargs) -> list[dict]:
+    def get_play_info_for_cdn(self, cdn: str, douyu_cookies=None) -> dict[str, Any]:
+        """按指定 CDN 获取播放信息（供测线对比使用）。"""
         self._use_cookies(douyu_cookies)
+        req_query = dict(self.__req_query)
+        if cdn and str(cdn).strip():
+            req_query['cdn'] = str(cdn).strip()
+        return self.get_web_play_info(self.rid, req_query)
+
+    def get_stream_urls(self, douyu_cookies=None, douyu_cdn=None, **kwargs) -> list[dict]:
+        self._use_cookies(douyu_cookies)
+        req_query = dict(self.__req_query)
+        if douyu_cdn and str(douyu_cdn).strip():
+            req_query['cdn'] = str(douyu_cdn).strip()
+        play_info = None
+        last_error = None
         for _ in range(2): # 允许多重试一次以剔除 scdn
             try:
                 # 传副本：游客路径会把签名参数写进去，留在共享参数里会污染下一次请求
-                play_info = self.get_web_play_info(self.rid, dict(self.__req_query))
+                play_info = self.get_web_play_info(self.rid, dict(req_query))
                 if play_info['rtmp_cdn'].startswith('scdn'):
-                    new_cdn = play_info['cdnsWithName'][-1]['cdn']
-                    logger.debug(f"{self.plugin_msg}: 回避 scdn 为 {new_cdn}")
-                    self.__req_query['cdn'] = new_cdn
-                    continue
+                    candidates = [
+                        item.get('cdn')
+                        for item in (play_info.get('cdnsWithName') or [])
+                        if item.get('cdn') and not str(item.get('cdn')).startswith('scdn')
+                    ]
+                    if candidates:
+                        new_cdn = candidates[-1]
+                        logger.debug(f"{self.plugin_msg}: 回避 scdn 为 {new_cdn}")
+                        req_query['cdn'] = new_cdn
+                        continue
+                break
             except (RuntimeError, ValueError) as e:
+                last_error = e
                 logger.warning(f"{self.plugin_msg}: {e}")
+        if not play_info:
+            raise last_error or RuntimeError(f"{self.plugin_msg}: 获取播放地址失败")
 
         raw_stream_url = f"{play_info['rtmp_url']}/{play_info['rtmp_live']}"
         return [{
@@ -471,6 +494,379 @@ class DouyuUtils:
             'auth': auth,
             'ts': ts,
         }
+
+
+DOUYU_DEFAULT_CDNS = [
+    ("hw-h5", "华为云"),
+    ("tct-h5", "腾讯云"),
+    ("ws-h5", "网宿"),
+    ("hs-h5", "火山引擎"),
+    ("ali-h5", "阿里云"),
+]
+
+
+def _extract_douyu_room_id(room_input: str) -> str:
+    text = str(room_input or "").strip()
+    if not text:
+        return ""
+    if text.isdigit():
+        return text
+    match = re.search(r"[?&]rid=(\d+)", text)
+    if match:
+        return match.group(1)
+    match = re.search(r"douyu\.com/(?:topic/[^?]+\?rid=)?([A-Za-z0-9_-]+)", text)
+    if match:
+        return match.group(1)
+    return text
+
+
+def find_hot_douyu_room(timeout: float = 8.0) -> dict[str, Any] | None:
+    """从斗鱼公开全站热度榜挑选一个正在开播的房间。"""
+    headers = {
+        "User-Agent": DOUYU_LOGIN_UA,
+        "Referer": f"https://{DOUYU_WEB_DOMAIN}/",
+    }
+    resp = requests.get(
+        f"https://{DOUYU_WEB_DOMAIN}/gapi/rkc/directory/mixList/0_0/1",
+        headers=headers,
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    payload = resp.json()
+    items = (payload.get("data") or {}).get("rl") or []
+    for item in items:
+        rid = str(item.get("rid") or "").strip()
+        if not rid.isdigit():
+            continue
+        return {
+            "rid": rid,
+            "uname": str(item.get("nn") or f"douyu{rid}"),
+            "title": str(item.get("rn") or ""),
+            "hot": item.get("ol"),
+        }
+    return None
+
+
+def _parse_flv_probe_stats(chunks, duration: float = 5.0, ttfb_ms: float = 0.0) -> dict[str, Any]:
+    """纯内存解析 FLV 字节流分片，统计帧率、码率与最大视频帧间隔。"""
+    started = None
+    buf = bytearray()
+    header_parsed = False
+    bytes_read = 0
+    video_frames = 0
+    audio_frames = 0
+    keyframes = 0
+    first_v_ts: int | None = None
+    last_v_ts: int | None = None
+    max_v_gap_ms = 0
+
+    for chunk in chunks:
+        if not chunk:
+            continue
+        if started is None:
+            started = time.perf_counter()
+        bytes_read += len(chunk)
+        buf.extend(chunk)
+
+        if not header_parsed:
+            if len(buf) < 13:
+                continue
+            if buf[:3] != b"FLV":
+                return {
+                    "status": "error",
+                    "ttfb_ms": round(ttfb_ms),
+                    "fps": 0.0,
+                    "bitrate_mbps": 0.0,
+                    "max_gap_s": 0.0,
+                    "video_frames": 0,
+                    "audio_frames": 0,
+                    "error": "非 FLV 流格式",
+                }
+            del buf[:13]
+            header_parsed = True
+
+        pos = 0
+        while pos + 11 <= len(buf):
+            tag_type = buf[pos]
+            data_size = (buf[pos + 1] << 16) | (buf[pos + 2] << 8) | buf[pos + 3]
+            ts = (
+                (buf[pos + 7] << 24)
+                | (buf[pos + 4] << 16)
+                | (buf[pos + 5] << 8)
+                | buf[pos + 6]
+            )
+            tag_end = pos + 11 + data_size + 4
+            if tag_end > len(buf):
+                break
+
+            if tag_type == 9 and data_size >= 2:
+                frame_header = buf[pos + 11]
+                frame_type = (frame_header >> 4) & 0x0F
+                codec_id = frame_header & 0x0F
+                is_seq_header = codec_id in (7, 12) and buf[pos + 12] == 0
+                if not is_seq_header:
+                    video_frames += 1
+                    if frame_type == 1:
+                        keyframes += 1
+                    if first_v_ts is None:
+                        first_v_ts = ts
+                    if last_v_ts is not None and ts > last_v_ts:
+                        gap = ts - last_v_ts
+                        if gap > max_v_gap_ms:
+                            max_v_gap_ms = gap
+                    last_v_ts = ts
+            elif tag_type == 8:
+                audio_frames += 1
+
+            pos = tag_end
+
+        if pos:
+            del buf[:pos]
+
+        if started is not None and time.perf_counter() - started >= duration:
+            break
+
+    elapsed_s = max(time.perf_counter() - started, 0.05) if started is not None else 0.05
+    if video_frames >= 2 and first_v_ts is not None and last_v_ts is not None and last_v_ts > first_v_ts:
+        v_span_s = (last_v_ts - first_v_ts) / 1000.0
+        fps = round((video_frames - 1) / max(v_span_s, elapsed_s), 1)
+    elif video_frames >= 1:
+        fps = round(video_frames / elapsed_s, 1)
+    else:
+        fps = 0.0
+
+    bitrate_mbps = round(bytes_read * 8 / elapsed_s / 1_000_000, 2)
+    max_gap_s = round(max_v_gap_ms / 1000.0, 2)
+    if video_frames == 0:
+        status = "error"
+        error = "测速期内未收到视频帧"
+    elif fps < 20.0 or max_gap_s >= 1.5:
+        status = "warn"
+        error = ""
+    else:
+        status = "ok"
+        error = ""
+
+    return {
+        "status": status,
+        "ttfb_ms": round(ttfb_ms),
+        "fps": fps,
+        "bitrate_mbps": bitrate_mbps,
+        "max_gap_s": max_gap_s,
+        "video_frames": video_frames,
+        "audio_frames": audio_frames,
+        "keyframes": keyframes,
+        "elapsed_s": round(elapsed_s, 2),
+        "error": error,
+    }
+
+
+def _probe_single_flv_stream(
+    url: str, headers: dict[str, str], duration: float = 5.0
+) -> dict[str, Any]:
+    req_start = time.perf_counter()
+    try:
+        with requests.get(
+            url, headers=headers, stream=True, timeout=(6, 6)
+        ) as resp:
+            resp.raise_for_status()
+            first_byte_at = None
+
+            def _iter_chunks():
+                nonlocal first_byte_at
+                for chunk in resp.iter_content(chunk_size=8192):
+                    if not chunk:
+                        continue
+                    if first_byte_at is None:
+                        first_byte_at = time.perf_counter()
+                    yield chunk
+
+            stats = _parse_flv_probe_stats(
+                _iter_chunks(),
+                duration=duration,
+                ttfb_ms=0.0,
+            )
+            if first_byte_at is not None:
+                stats["ttfb_ms"] = round((first_byte_at - req_start) * 1000)
+            return stats
+    except Exception as e:
+        return {
+            "status": "error",
+            "ttfb_ms": None,
+            "fps": 0.0,
+            "bitrate_mbps": 0.0,
+            "max_gap_s": 0.0,
+            "video_frames": 0,
+            "audio_frames": 0,
+            "error": str(e),
+        }
+
+
+def probe_douyu_cdns(
+    room: str | None = None,
+    douyu_cookies: str | None = None,
+    duration: float = 5.0,
+    task_rooms: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """对斗鱼各非 scdn 线路执行短时内存测线，返回房间信息及对比结果。"""
+    duration = max(2.0, min(10.0, float(duration or 5.0)))
+    api = None
+    room_meta: dict[str, Any] = {}
+    use_cookies = douyu_cookies
+
+    manual_input = str(room or "").strip()
+    if manual_input:
+        rid_input = _extract_douyu_room_id(manual_input)
+        try:
+            api = douyu(rid_input)
+            if not api.onair():
+                return {
+                    "ok": False,
+                    "message": f"房间 {api.rid} 当前未开播，请换一个正在开播的斗鱼房间或留空自动选择",
+                }
+            title, uname, _, _ = api.get_info()
+            room_meta = {
+                "rid": api.rid,
+                "uname": uname,
+                "title": title,
+                "source": "手动输入",
+            }
+        except Exception as e:
+            return {"ok": False, "message": f"斗鱼房间 {rid_input} 检测失败: {e}"}
+
+    if api is None and task_rooms:
+        for item in task_rooms:
+            rid_val = _extract_douyu_room_id(item.get("rid") or item.get("url") or "")
+            if not rid_val:
+                continue
+            try:
+                candidate = douyu(rid_val)
+                if candidate.onair():
+                    api = candidate
+                    if not use_cookies and item.get("douyu_cookies"):
+                        use_cookies = item["douyu_cookies"]
+                    title, uname, _, _ = api.get_info()
+                    room_meta = {
+                        "rid": api.rid,
+                        "uname": uname,
+                        "title": title,
+                        "source": f"已配置任务：{item.get('taskname') or api.rid}",
+                    }
+                    break
+            except Exception:
+                continue
+
+    if api is None:
+        try:
+            hot = find_hot_douyu_room()
+        except Exception as e:
+            return {"ok": False, "message": f"获取斗鱼热度榜失败: {e}"}
+        if not hot:
+            return {"ok": False, "message": "未能从斗鱼热度榜找到正在开播的房间，请手动输入房间号"}
+        try:
+            api = douyu(hot["rid"])
+            room_meta = {
+                "rid": api.rid,
+                "uname": hot["uname"],
+                "title": hot["title"],
+                "source": "斗鱼全站热度榜",
+            }
+        except Exception as e:
+            return {"ok": False, "message": f"初始化斗鱼热度榜房间失败: {e}"}
+
+    cdn_map: dict[str, str] = {}
+    cached_infos: dict[str, dict[str, Any]] = {}
+    for seed_cdn in ("hw-h5", "tct-h5"):
+        try:
+            seed_info = api.get_play_info_for_cdn(seed_cdn, douyu_cookies=use_cookies)
+            cached_infos[seed_cdn] = seed_info
+            for entry in seed_info.get("cdnsWithName") or []:
+                code = str(entry.get("cdn") or "").strip()
+                label = str(entry.get("name") or code).strip()
+                if code and not code.startswith("scdn") and code not in cdn_map:
+                    cdn_map[code] = label
+            break
+        except Exception:
+            continue
+
+    if not cdn_map:
+        for code, label in DOUYU_DEFAULT_CDNS:
+            cdn_map[code] = label
+
+    results = []
+    probed_actual_cdns: set[str] = set()
+    for code, label in cdn_map.items():
+        try:
+            info = cached_infos.get(code) or api.get_play_info_for_cdn(
+                code, douyu_cookies=use_cookies
+            )
+            actual_cdn = str(info.get("rtmp_cdn") or "")
+            if actual_cdn and actual_cdn in probed_actual_cdns:
+                continue
+            if actual_cdn:
+                probed_actual_cdns.add(actual_cdn)
+            stream_url = f"{info['rtmp_url']}/{info['rtmp_live']}"
+            host = urlparse(stream_url).netloc or ""
+            is_scdn = actual_cdn.startswith("scdn")
+            stats = _probe_single_flv_stream(
+                stream_url, api.get_stream_header(), duration=duration
+            )
+            results.append(
+                {
+                    "cdn": code,
+                    "name": label,
+                    "actual_cdn": actual_cdn,
+                    "host": host,
+                    "is_scdn": is_scdn,
+                    **stats,
+                }
+            )
+        except Exception as e:
+            results.append(
+                {
+                    "cdn": code,
+                    "name": label,
+                    "actual_cdn": "",
+                    "host": "",
+                    "is_scdn": False,
+                    "status": "error",
+                    "ttfb_ms": None,
+                    "fps": 0.0,
+                    "bitrate_mbps": 0.0,
+                    "max_gap_s": 0.0,
+                    "video_frames": 0,
+                    "audio_frames": 0,
+                    "error": str(e),
+                }
+            )
+
+    def _sort_key(item: dict[str, Any]):
+        if item["status"] == "ok" and not item["is_scdn"]:
+            rank = 0
+        elif item["status"] == "warn" and not item["is_scdn"]:
+            rank = 1
+        elif item["status"] in ("ok", "warn"):
+            rank = 2
+        else:
+            rank = 3
+        ttfb = item["ttfb_ms"] if item["ttfb_ms"] is not None else 999999
+        return (rank, -float(item.get("fps") or 0.0), ttfb)
+
+    results.sort(key=_sort_key)
+    recommended = None
+    if results and results[0]["status"] in ("ok", "warn") and not results[0]["is_scdn"]:
+        recommended = results[0]["cdn"]
+
+    return {
+        "ok": True,
+        "room": room_meta,
+        "duration": duration,
+        "logged_in": bool(api._logged_in),
+        "recommended": recommended,
+        "results": results,
+    }
+
+
 if __name__ == '__main__':
     api=douyu(3125893)
     print(api.onair())
