@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import logging
@@ -800,38 +801,23 @@ def probe_douyu_cdns(
         except Exception:
             continue
 
-    if not cdn_map:
-        for code, label in DOUYU_DEFAULT_CDNS:
+    for code, label in DOUYU_DEFAULT_CDNS:
+        if code not in cdn_map:
             cdn_map[code] = label
 
     results = []
-    probed_actual_cdns: set[str] = set()
+    jobs = []
+    headers = api.get_stream_header()
     for code, label in cdn_map.items():
         try:
             info = cached_infos.get(code) or api.get_play_info_for_cdn(
                 code, douyu_cookies=use_cookies
             )
             actual_cdn = str(info.get("rtmp_cdn") or "")
-            if actual_cdn and actual_cdn in probed_actual_cdns:
-                continue
-            if actual_cdn:
-                probed_actual_cdns.add(actual_cdn)
             stream_url = f"{info['rtmp_url']}/{info['rtmp_live']}"
             host = urlparse(stream_url).netloc or ""
             is_scdn = actual_cdn.startswith("scdn")
-            stats = _probe_single_flv_stream(
-                stream_url, api.get_stream_header(), duration=duration
-            )
-            results.append(
-                {
-                    "cdn": code,
-                    "name": label,
-                    "actual_cdn": actual_cdn,
-                    "host": host,
-                    "is_scdn": is_scdn,
-                    **stats,
-                }
-            )
+            jobs.append((code, label, actual_cdn, host, is_scdn, stream_url))
         except Exception as e:
             results.append(
                 {
@@ -850,6 +836,22 @@ def probe_douyu_cdns(
                     "error": str(e),
                 }
             )
+
+    if jobs:
+        def _run_job(job):
+            code, label, actual_cdn, host, is_scdn, stream_url = job
+            stats = _probe_single_flv_stream(stream_url, headers, duration=duration)
+            return {
+                "cdn": code,
+                "name": label,
+                "actual_cdn": actual_cdn,
+                "host": host,
+                "is_scdn": is_scdn,
+                **stats,
+            }
+
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            results.extend(pool.map(_run_job, jobs))
 
     def _sort_key(item: dict[str, Any]):
         if item["status"] == "ok" and not item["is_scdn"]:

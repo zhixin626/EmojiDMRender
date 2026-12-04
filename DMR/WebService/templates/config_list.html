@@ -324,7 +324,8 @@
 
         <div id="helper-pane-zones" class="helper-pane">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <input id="zones-search" placeholder="搜索分区名 / 编号 / 关键词，如 单机、搞笑、日常、172" style="flex:1;min-width:220px;" oninput="renderZones()">
+                <select id="zones-account" onchange="loadZones(true)" style="min-width:160px;"></select>
+                <input id="zones-search" placeholder="搜索分区名或 tid" style="flex:1;min-width:180px;" oninput="renderZones()">
                 <button onclick="loadZones(true)">刷新分区</button>
             </div>
             <div id="zones-status" class="dmr-hint"></div>
@@ -356,15 +357,18 @@
                 <input id="douyu-probe-room" placeholder="输入斗鱼房间号或链接" style="flex:1;min-width:180px;">
                 <button id="douyu-hot-btn" onclick="loadDouyuHotRooms()">热度榜 Top10</button>
                 <select id="douyu-probe-duration" style="width:auto;">
-                    <option value="5" selected>每线 5 秒</option>
-                    <option value="10">每线 10 秒</option>
-                    <option value="30">每线 30 秒</option>
-                    <option value="60">每线 60 秒</option>
+                    <option value="5" selected>共 5 秒</option>
+                    <option value="10">共 10 秒</option>
+                    <option value="30">共 30 秒</option>
+                    <option value="60">共 60 秒</option>
                 </select>
                 <button id="douyu-probe-start" class="btn-primary" onclick="runDouyuCdnProbe()">开始测速</button>
             </div>
             <div id="douyu-hot-wrap" class="helper-group" style="display:none;">
-                <div class="helper-group-title">斗鱼热度榜 Top10 <span>点击填入房间号</span></div>
+                <div class="helper-group-title" style="display:flex;align-items:center;justify-content:space-between;">
+                    <span>斗鱼热度榜 Top10 <span>点击填入房间号</span></span>
+                    <button type="button" onclick="closeDouyuHotRooms()" title="关闭" style="padding:1px 7px;font-size:0.85rem;line-height:1.2;">×</button>
+                </div>
                 <div id="douyu-hot-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
             </div>
             <div id="douyu-probe-status" class="dmr-hint" style="display:none;"></div>
@@ -966,6 +970,10 @@
             });
     }
 
+    function closeDouyuHotRooms() {
+        document.getElementById('douyu-hot-wrap').style.display = 'none';
+    }
+
     function runDouyuCdnProbe() {
         var btn = document.getElementById('douyu-probe-start');
         var statusEl = document.getElementById('douyu-probe-status');
@@ -974,13 +982,14 @@
         var room = (document.getElementById('douyu-probe-room').value || '').trim();
         var duration = Number(document.getElementById('douyu-probe-duration').value || 5);
 
+        closeDouyuHotRooms();
         btn.disabled = true;
         btn.textContent = '测速中...';
         statusEl.style.display = 'block';
-        statusEl.style.color = '';
-        statusEl.textContent = '正在拉流检测各 CDN 线路（每线 ' + duration + ' 秒），请稍候...';
+        statusEl.style.color = 'var(--accent-text)';
+        statusEl.textContent = '正在测速（共 ' + duration + ' 秒），请稍候...';
         roomBox.style.display = 'none';
-        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">测速中...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">正在并发测速中（共 ' + duration + ' 秒）...</td></tr>';
 
         fetch('/api/douyu/cdn_probe', {
             method: 'POST',
@@ -1003,7 +1012,7 @@
                 roomBox.style.display = 'block';
                 roomBox.innerHTML = '房间：' + esc(rm.uname || '') + ' (' + esc(rm.rid || '') + ')' +
                     (rm.title ? ' - ' + esc(rm.title) : '') +
-                    ' | 单线 ' + d.duration + ' 秒' +
+                    ' | 共 ' + d.duration + ' 秒' +
                     (d.logged_in ? ' | 登录态' : ' | 游客态');
 
                 var rows = d.results || [];
@@ -1014,7 +1023,8 @@
                 tbody.innerHTML = rows.map(function (item) {
                     var cdnBtn = '<button class="helper-code-btn" onclick=\'copyHelperValue("douyu_cdn: " + ' + JSON.stringify(item.cdn) + ')\'>' + esc(item.cdn) + '</button>' +
                         (item.is_scdn ? ' <span style="color:var(--warn-color);font-size:0.76rem;">(scdn)</span>' : '');
-                    var actualCell = esc(item.host || item.actual_cdn || '—');
+                    var fallbackNote = (item.actual_cdn && item.actual_cdn !== item.cdn) ? (' (回落 ' + item.actual_cdn + ')') : '';
+                    var actualCell = esc((item.host || item.actual_cdn || '—') + fallbackNote);
                     var ttfbCell = item.ttfb_ms != null ? (item.ttfb_ms + ' ms') : '—';
                     var fpsColor = item.status === 'ok' ? 'var(--success-color)' : (item.status === 'warn' ? 'var(--warn-color)' : 'var(--danger-color)');
                     var fpsCell = item.status === 'error'
@@ -1067,12 +1077,26 @@
     }
 
     function loadZones(forceRefresh) {
+        var sel = document.getElementById('zones-account');
+        var chosen = sel.value || '';
         var st = document.getElementById('zones-status');
         st.textContent = '正在加载分区...';
-        var url = '/api/bili/zones' + (forceRefresh ? '?refresh=1' : '');
+        var qs = [];
+        if (forceRefresh) qs.push('refresh=1');
+        if (chosen) qs.push('account=' + encodeURIComponent(chosen));
+        var url = '/api/bili/zones' + (qs.length ? '?' + qs.join('&') : '');
         fetch(url)
             .then(function (r) { return r.json(); })
             .then(function (d) {
+                var accounts = d.accounts || [];
+                sel.innerHTML = '';
+                accounts.forEach(function (acc) {
+                    var opt = document.createElement('option');
+                    opt.value = acc;
+                    opt.textContent = acc;
+                    if (acc === d.account) opt.selected = true;
+                    sel.appendChild(opt);
+                });
                 if (!d.ok) {
                     _helperZones = null;
                     st.textContent = d.message || '拉取分区失败';
