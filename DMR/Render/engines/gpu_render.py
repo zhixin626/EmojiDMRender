@@ -351,6 +351,7 @@ def schedule_frames(
     source_fps: float | None = None,
     start_offset: float = 0.0,
     timeline: SharedTimeline | None = None,
+    stop_event=None,
 ) -> Iterator[tuple[Any, float]]:
     """Yield one decoded frame and its CFR presentation time.
 
@@ -368,21 +369,25 @@ def schedule_frames(
     current_relative = 0.0
     last_interval = 1.0 / (source_fps or output_fps)
     # Live recordings may jump their timestamps (pusher reconnects, CDN
-    # switches, flaky downloads). The audio follows the same rules
-    # (av_timeline) and reuses each reset shift published to ``timeline``:
+    # switches, flaky downloads) or drop video frames while audio continues.
     # - a short step back (<= MAX_TIMESTAMP_GAP) re-sends content already
     #   shown: drop those frames until the timeline catches up;
-    # - a timestamp reset or a huge forward jump is a new timeline: shift it
-    #   to continue one frame after the last good frame.
+    # - a larger jump is checked against ``timeline`` (audio resets): if
+    #   audio also reset, reuse audio's shift so both tracks stay in sync;
+    #   if audio stayed continuous on a forward gap, hold the last video frame
+    #   instead of cutting the timeline.
     timeline_shift = 0.0
+    audio_reset_index = 0
     dropping = False
     pending = next(decoded, None)
+    pending_checked = False
     frame_index = 0
     while True:
         presentation = frame_index / output_fps
         while pending is not None:
             nominal = 1.0 / source_fps if source_fps else last_interval
-            pending_relative = float(pending[1]) - first_pts + timeline_shift
+            next_raw = float(pending[1]) - first_pts
+            pending_relative = next_raw + timeline_shift
             backward = current_relative - pending_relative
             # Keep dropping until the re-sent content passes the last frame shown.
             if nominal / 2 <= backward <= MAX_TIMESTAMP_GAP or (dropping and backward >= 0):
@@ -395,20 +400,59 @@ def schedule_frames(
                     )
                 dropping = True
                 pending = next(decoded, None)
+                pending_checked = False
                 continue
             dropping = False
-            if backward > MAX_TIMESTAMP_GAP or -backward > MAX_TIMESTAMP_GAP:
+            if not pending_checked and (
+                backward > MAX_TIMESTAMP_GAP or -backward > MAX_TIMESTAMP_GAP
+            ):
+                pending_checked = True
                 jump = -backward
-                timeline_shift += current_relative + nominal - pending_relative
-                pending_relative = current_relative + nominal
                 if timeline is not None:
-                    timeline.add_shift(timeline_shift)
-                note_issue("时间戳跳变")
-                logger.warning(
-                    "源视频时间戳在第 %.2f 秒跳变 %+.2f 秒，已接续时间线",
-                    current_relative,
-                    jump,
-                )
+                    prev_raw = current_relative - timeline_shift
+                    audio_shift = timeline.match_audio_reset(
+                        audio_reset_index,
+                        prev_raw,
+                        next_raw,
+                        stop_event=stop_event,
+                    )
+                    if audio_shift is not None:
+                        audio_reset_index += 1
+                        timeline_shift = audio_shift
+                        pending_relative = max(
+                            current_relative + nominal, next_raw + timeline_shift
+                        )
+                        note_issue("时间戳跳变")
+                        logger.warning(
+                            "源视频时间戳在第 %.2f 秒跳变 %+.2f 秒，已接续时间线",
+                            current_relative,
+                            jump,
+                        )
+                    elif jump > MAX_TIMESTAMP_GAP:
+                        note_issue("视频丢帧")
+                        logger.warning(
+                            "源视频在第 %.2f 秒缺少画面 %.2f 秒（音频连续），保持上一帧以维持音画同步",
+                            current_relative,
+                            jump,
+                        )
+                    else:
+                        timeline_shift += current_relative + nominal - pending_relative
+                        pending_relative = current_relative + nominal
+                        note_issue("时间戳跳变")
+                        logger.warning(
+                            "源视频时间戳在第 %.2f 秒跳变 %+.2f 秒，已接续时间线",
+                            current_relative,
+                            jump,
+                        )
+                else:
+                    timeline_shift += current_relative + nominal - pending_relative
+                    pending_relative = current_relative + nominal
+                    note_issue("时间戳跳变")
+                    logger.warning(
+                        "源视频时间戳在第 %.2f 秒跳变 %+.2f 秒，已接续时间线",
+                        current_relative,
+                        jump,
+                    )
             # Jitter under half a frame is treated as the same instant.
             pending_relative = max(pending_relative, current_relative)
             if pending_relative > presentation + 1e-9:
@@ -418,6 +462,7 @@ def schedule_frames(
             current = pending[0]
             current_relative = pending_relative
             pending = next(decoded, None)
+            pending_checked = False
         # A source frame owns [PTS, next PTS). At EOF retain its nominal
         # interval, never pad to unreliable FLV format.duration metadata.
         end = current_relative + (1.0 / source_fps if source_fps else last_interval)
@@ -841,12 +886,15 @@ def encode_to_file(
                 source_fps=source_frame_rate,
                 start_offset=start_offset,
                 timeline=timeline,
+                stop_event=stop_event,
             ):
                 profiled = profiler.enabled
                 body_start = time.perf_counter() if profiled else 0.0
                 if profiled:
                     profiler.add("decode_wait", body_start - previous_body_end)
                 check_stop(stop_event)
+                if timeline is not None:
+                    timeline.check_audio_error()
                 buffer = ring.acquire(frame_count)
                 stage_start = time.perf_counter() if profiled else 0.0
                 scale_event = profiler.cuda_start(cupy, encode_stream, "scale")

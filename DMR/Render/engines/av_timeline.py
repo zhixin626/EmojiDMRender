@@ -1,18 +1,17 @@
 """One timeline for the audio and video of a GPU render.
 
 Live recordings jump their timestamps (pusher reconnects, CDN switches, slow
-downloads). ``gpu_render.schedule_frames`` repairs the video timeline; the
-audio here follows the same rules, so both tracks stay in sync by
-construction instead of being repaired by two different algorithms:
+downloads) or drop video frames while audio stays continuous. ``render_audio``
+decodes ahead and publishes audio timestamp resets and decoded PTS progress to
+``SharedTimeline``:
 
-- a step back of up to MAX_TIMESTAMP_GAP re-sends content already played:
-  it is dropped until the timeline catches up (video drops frames, audio
-  trims samples);
-- a step forward of up to MAX_TIMESTAMP_GAP is missing media: the video
-  holds its last frame, the audio plays silence;
-- a larger jump either way starts a new timeline: it continues right after
-  the last good frame. The video decides that shift and the audio reuses it,
-  so both tracks move by the same amount.
+- if both audio and video jump by > MAX_TIMESTAMP_GAP together, both tracks
+  apply the same reset shift so they continue together in sync;
+- if only the video jumps forward while audio remains continuous, it is a
+  single-track video frame drop, so ``gpu_render.schedule_frames`` holds the
+  last frame instead of cutting the timeline;
+- smaller backward jumps (<= MAX_TIMESTAMP_GAP) drop repeated frames/samples,
+  and smaller forward gaps hold the last video frame / pad audio silence.
 
 Differences under ``tolerance`` (half an output video frame, the precision of
 the video timeline) are timestamp jitter and keep the audio contiguous.
@@ -21,6 +20,7 @@ the video timeline) are timestamp jitter and keep the audio contiguous.
 from __future__ import annotations
 
 import heapq
+import logging
 import pathlib
 import threading
 from fractions import Fraction
@@ -30,6 +30,8 @@ import av
 import numpy as np
 
 from ..core.base import RenderInputError, RenderStopped
+
+logger = logging.getLogger(__name__)
 
 # A timestamp jump larger than this is a stream reset, not missing media;
 # holding the last frame that long would freeze the video.
@@ -44,19 +46,50 @@ def _check_stop(stop_event):
 
 
 class SharedTimeline:
-    """Timeline decisions the video publishes for the audio: the cumulative
-    shift after each reset, then the final video length."""
+    """Timeline state shared between audio decoding and video scheduling.
+
+    Audio runs ahead, publishing real timestamp resets and per-epoch source PTS
+    watermarks; video queries whether an apparent gap matches an audio reset
+    and publishes its final duration when encoding finishes.
+    """
 
     def __init__(self):
-        self._shifts: list[float] = []
+        self._audio_resets: list[tuple[float, float, float]] = []
+        self._segment_max_raw: list[float] = [float("-inf")]
+        self._audio_decoded = False
+        self._audio_error: BaseException | None = None
         self._end: float | None = None
         self._closed = False
         self._changed = threading.Condition()
 
-    def add_shift(self, shift: float) -> None:
+    def advance_audio(self, raw_pts: float) -> None:
         with self._changed:
-            self._shifts.append(shift)
+            if raw_pts > self._segment_max_raw[-1]:
+                self._segment_max_raw[-1] = raw_pts
+                self._changed.notify_all()
+
+    def add_audio_reset(
+        self, before_raw: float, after_raw: float, shift: float
+    ) -> None:
+        with self._changed:
+            self._audio_resets.append((before_raw, after_raw, shift))
+            self._segment_max_raw.append(after_raw)
             self._changed.notify_all()
+
+    def finish_audio(self) -> None:
+        with self._changed:
+            self._audio_decoded = True
+            self._changed.notify_all()
+
+    def fail_audio(self, error: BaseException) -> None:
+        with self._changed:
+            self._audio_error = error
+            self._audio_decoded = True
+            self._changed.notify_all()
+
+    def check_audio_error(self) -> None:
+        if self._audio_error is not None:
+            raise self._audio_error
 
     def close(self, end: float | None = None) -> None:
         """Video finished (end = its length) or failed (end = None)."""
@@ -65,19 +98,43 @@ class SharedTimeline:
             self._closed = True
             self._changed.notify_all()
 
-    def _wait(self, ready, stop_event):
+    def _wait(self, ready, stop_event, *, check_closed: bool = True):
         with self._changed:
-            while not ready() and not self._closed:
+            while not ready() and not (check_closed and self._closed):
                 _check_stop(stop_event)
                 self._changed.wait(0.2)
 
-    def shift(self, index: int, stop_event=None) -> float | None:
-        """The video's shift for its index-th reset, or None if it had none."""
-        self._wait(lambda: len(self._shifts) > index, stop_event)
-        return self._shifts[index] if index < len(self._shifts) else None
+    def match_audio_reset(
+        self,
+        reset_index: int,
+        prev_raw: float,
+        next_raw: float,
+        stop_event=None,
+    ) -> float | None:
+        """Return the audio shift if audio also reset around [prev_raw, next_raw]."""
+        forward = next_raw > prev_raw
+        with self._changed:
+            while not (
+                self._audio_error is not None
+                or len(self._audio_resets) > reset_index
+                or self._audio_decoded
+                or (forward and self._segment_max_raw[reset_index] >= next_raw + 1.0)
+            ):
+                _check_stop(stop_event)
+                self._changed.wait(0.2)
+            if self._audio_error is not None:
+                raise self._audio_error
+            if len(self._audio_resets) > reset_index:
+                a_before, a_after, a_shift = self._audio_resets[reset_index]
+                if (
+                    abs(a_before - prev_raw) <= MAX_TIMESTAMP_GAP
+                    and abs(a_after - next_raw) <= MAX_TIMESTAMP_GAP
+                ):
+                    return a_shift
+            return None
 
     def end(self, stop_event=None) -> float:
-        self._wait(lambda: False, stop_event)
+        self._wait(lambda: False, stop_event, check_closed=True)
         if self._end is None:
             raise RenderStopped("video render ended without a result")
         return self._end
@@ -181,7 +238,12 @@ def render_audio(
     it to ``output``, padded with silence to the video length. Returns where
     the source audio ended on the timeline (seconds), before padding."""
 
-    with av.open(str(source)) as container:
+    try:
+        source_container = av.open(str(source))
+    except av.FFmpegError as error:
+        raise RenderInputError(f"failed to open audio source: {error}") from error
+
+    with source_container as container:
         if not container.streams.audio:
             raise RenderInputError(f"missing audio stream: {source}")
         source_stream = container.streams.audio[0]
@@ -199,41 +261,64 @@ def render_audio(
                 stream.codec_context.options = dict(options)
             writer = AudioWriter(stream, target, layout, round(tolerance * rate))
             shift = 0.0
-            resets = 0
-            for frame in container.decode(source_stream):
-                _check_stop(stop_event)
-                expected = writer.written / rate
-                relative = (
-                    expected
-                    if frame.pts is None
-                    else float(frame.pts * frame.time_base) - origin + shift
+            last_raw: float | None = None
+            last_reported_raw = float("-inf")
+            demux_aborted = False
+            try:
+                for frame in container.decode(source_stream):
+                    _check_stop(stop_event)
+                    expected = writer.written / rate
+                    raw_pts = (
+                        None
+                        if frame.pts is None
+                        else float(frame.pts * frame.time_base) - origin
+                    )
+                    relative = expected if raw_pts is None else raw_pts + shift
+                    if (
+                        raw_pts is not None
+                        and abs(expected - relative) > MAX_TIMESTAMP_GAP
+                    ):
+                        before_raw = (
+                            last_raw if last_raw is not None else expected - shift
+                        )
+                        shift = shift + expected - relative
+                        relative = raw_pts + shift
+                        timeline.add_audio_reset(before_raw, raw_pts, shift)
+                        last_reported_raw = raw_pts
+                    elif raw_pts is not None and raw_pts - last_reported_raw >= 0.5:
+                        timeline.advance_audio(raw_pts)
+                        last_reported_raw = raw_pts
+                    if raw_pts is not None:
+                        last_raw = raw_pts
+                    # A preview (max_frames) needs no audio past its end; mux drops
+                    # it anyway. Full renders keep going: where the source audio
+                    # ends is what detects video lost at the end of the file.
+                    if limit is not None and relative >= limit:
+                        break
+                    converted = [f.to_ndarray() for f in resampler.resample(frame)]
+                    if converted:
+                        writer.place(
+                            np.concatenate(converted, axis=1), round(relative * rate)
+                        )
+            except IndexError as error:
+                demux_aborted = True
+                logger.warning(
+                    "音频解封装提前结束（%s），将保留已解码音频: %s", source, error
                 )
-                if abs(expected - relative) > MAX_TIMESTAMP_GAP:
-                    own = shift + expected - relative
-                    video = timeline.shift(resets, stop_event)
-                    resets += 1
-                    # Reuse the video's shift so both tracks move together;
-                    # an implausible one means the resets did not pair up.
-                    shift = (
-                        video
-                        if video is not None and abs(video - own) <= MAX_TIMESTAMP_GAP
-                        else own
-                    )
-                    relative = float(frame.pts * frame.time_base) - origin + shift
-                # A preview (max_frames) needs no audio past its end; mux drops
-                # it anyway. Full renders keep going: where the source audio
-                # ends is what detects video lost at the end of the file.
-                if limit is not None and relative >= limit:
-                    break
-                converted = [f.to_ndarray() for f in resampler.resample(frame)]
-                if converted:
-                    writer.place(
-                        np.concatenate(converted, axis=1), round(relative * rate)
-                    )
+            except av.FFmpegError as error:
+                raise RenderInputError(f"audio decode failed: {error}") from error
             for tail in resampler.resample(None):
                 writer.place(tail.to_ndarray(), writer.written)
             content_end = writer.written / rate
-            writer.pad_to(round(timeline.end(stop_event) * rate))
+            if last_raw is not None:
+                timeline.advance_audio(last_raw)
+            timeline.finish_audio()
+            video_end = timeline.end(stop_event)
+            if demux_aborted and video_end - content_end > MAX_TIMESTAMP_GAP:
+                raise RenderInputError(
+                    f"audio demux aborted early at {content_end:.1f}s (video {video_end:.1f}s)"
+                )
+            writer.pad_to(round(video_end * rate))
             writer.flush()
     return content_end
 
@@ -253,6 +338,9 @@ class AudioJob:
             self.content_end = render_audio(**kwargs)
         except BaseException as error:
             self.error = error
+            timeline = kwargs.get("timeline")
+            if timeline is not None:
+                timeline.fail_audio(error)
 
     def wait(self) -> None:
         self.thread.join()
