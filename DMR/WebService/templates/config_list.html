@@ -5,7 +5,6 @@
     <div class="card-head">
         <h2>Config</h2>
         <div class="btn-row">
-            <button class="btn-subtle" onclick="openDouyuCdnProbe()">斗鱼测线</button>
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
             <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()">全部应用</button>
             <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()">全部撤销</button>
@@ -318,8 +317,9 @@
                 <button id="helper-tab-zones" class="helper-tab" onclick="switchHelperTab('zones')">B站分区 tid</button>
                 <button id="helper-tab-seasons" class="helper-tab" onclick="switchHelperTab('seasons')">B站合集 season_id</button>
                 <button id="helper-tab-placeholders" class="helper-tab" onclick="switchHelperTab('placeholders')">常用占位符</button>
+                <button id="helper-tab-douyu" class="helper-tab" onclick="switchHelperTab('douyu')">斗鱼测线</button>
             </div>
-            <span id="helper-copy-tip" class="dmr-hint">点击任意编号或占位符即可复制</span>
+            <span id="helper-copy-tip" class="dmr-hint">点击可复制</span>
         </div>
 
         <div id="helper-pane-zones" class="helper-pane">
@@ -342,7 +342,7 @@
         </div>
 
         <div id="helper-pane-placeholders" class="helper-pane" style="display:none;">
-            <div class="dmr-hint">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板，点击左侧占位符即可复制：</div>
+            <div class="dmr-hint">适用于 title / desc / dynamic / append_desc / output_name / cover.name 等模板</div>
             <div class="helper-scroll">
                 <table>
                     <thead><tr><th>占位符</th><th>含义与示例</th></tr></thead>
@@ -351,31 +351,25 @@
             </div>
         </div>
 
-        <div class="dmr-modal-foot">
-            <button onclick="closeUploadHelper()">关闭</button>
-        </div>
-    </div>
-</div>
-
-<div id="douyu-cdn-overlay" class="dmr-overlay" style="z-index:1100;" onclick="if(event.target===this)closeDouyuCdnProbe()">
-    <div class="dmr-modal" style="width:860px;max-width:95vw;max-height:86vh;">
-        <div class="dmr-modal-head">
-            <div>斗鱼 CDN 测线 <span class="dmr-hint">（纯内存短时拉流对比帧率、首包延迟与码率）</span></div>
-            <span id="douyu-cdn-copy-tip" class="dmr-hint">点击「复制配置」可拷贝到任务 YAML</span>
-        </div>
-        <div class="dmr-modal-body" style="gap:10px;overflow:hidden;display:flex;flex-direction:column;">
+        <div id="helper-pane-douyu" class="helper-pane" style="display:none;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <input id="douyu-probe-room" placeholder="房间号或斗鱼链接（留空自动选开播任务或斗鱼热度榜）" style="flex:1;min-width:240px;">
+                <input id="douyu-probe-room" placeholder="输入斗鱼房间号或链接" style="flex:1;min-width:180px;">
+                <button id="douyu-hot-btn" onclick="loadDouyuHotRooms()">热度榜 Top10</button>
                 <select id="douyu-probe-duration" style="width:auto;">
-                    <option value="3">每线 3 秒</option>
                     <option value="5" selected>每线 5 秒</option>
-                    <option value="8">每线 8 秒</option>
+                    <option value="10">每线 10 秒</option>
+                    <option value="30">每线 30 秒</option>
+                    <option value="60">每线 60 秒</option>
                 </select>
                 <button id="douyu-probe-start" class="btn-primary" onclick="runDouyuCdnProbe()">开始测速</button>
             </div>
-            <div id="douyu-probe-status" class="dmr-hint" style="min-height:1.2em;"></div>
-            <div id="douyu-probe-room-info" style="display:none;font-size:0.84rem;padding:7px 10px;border-radius:6px;background:var(--surface-bg);border:1px solid var(--border-color);"></div>
-            <div class="table-scroll" style="flex:1;min-height:0;overflow:auto;">
+            <div id="douyu-hot-wrap" class="helper-group" style="display:none;">
+                <div class="helper-group-title">斗鱼热度榜 Top10 <span>点击填入房间号</span></div>
+                <div id="douyu-hot-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+            <div id="douyu-probe-status" class="dmr-hint" style="display:none;"></div>
+            <div id="douyu-probe-room-info" class="dmr-hint" style="display:none;"></div>
+            <div class="helper-scroll">
                 <table style="margin-top:0;white-space:nowrap;">
                     <thead>
                         <tr>
@@ -386,18 +380,17 @@
                             <th class="col-center">帧率</th>
                             <th class="col-center">码率</th>
                             <th class="col-center">最大间隔</th>
-                            <th class="col-actions">操作</th>
                         </tr>
                     </thead>
                     <tbody id="douyu-probe-tbody">
-                        <tr><td colspan="8" style="color:var(--text-muted);text-align:center;">点击「开始测速」测试当前网络下各斗鱼 CDN 线路表现</td></tr>
+                        <tr><td colspan="7" style="color:var(--text-muted);text-align:center;">填入开播房间号（或点「热度榜 Top10」选房）后开始测速</td></tr>
                     </tbody>
                 </table>
             </div>
         </div>
-        <div class="dmr-modal-foot between">
-            <span class="dmr-hint">在任务配置 <code>download_args.stream_args.stream_option</code> 下填入 <code>douyu_cdn: ...</code> 即可生效</span>
-            <button class="btn-subtle" onclick="closeDouyuCdnProbe()">关闭</button>
+
+        <div class="dmr-modal-foot">
+            <button onclick="closeUploadHelper()">关闭</button>
         </div>
     </div>
 </div>
@@ -903,12 +896,12 @@
         ['{top_ranking}', '本场消费榜单 Top N（需开启 danmaku_args.statistics.enable）'],
     ];
 
-    function copyTextToTip(val, tipEl) {
+    function copyHelperValue(val) {
         var text = String(val);
         function showTip(ok) {
-            if (!tipEl) return;
-            tipEl.textContent = ok ? ('已复制：' + text) : ('复制失败，请手动选中：' + text);
-            tipEl.style.color = ok ? 'var(--success-color)' : 'var(--danger-color)';
+            var tip = document.getElementById('helper-copy-tip');
+            tip.textContent = ok ? ('已复制：' + text) : ('复制失败，请手动选中：' + text);
+            tip.style.color = ok ? 'var(--success-color)' : 'var(--danger-color)';
         }
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () { showTip(true); }, function () { fallbackCopy(); });
@@ -929,20 +922,48 @@
         }
     }
 
-    function copyHelperValue(val) {
-        copyTextToTip(val, document.getElementById('helper-copy-tip'));
-    }
-
     // ---- 斗鱼 CDN 测线 ----
-    function openDouyuCdnProbe() {
-        var tip = document.getElementById('douyu-cdn-copy-tip');
-        tip.textContent = '点击「复制配置」可拷贝到任务 YAML';
-        tip.style.color = '';
-        document.getElementById('douyu-cdn-overlay').style.display = 'flex';
-    }
-
-    function closeDouyuCdnProbe() {
-        document.getElementById('douyu-cdn-overlay').style.display = 'none';
+    function loadDouyuHotRooms() {
+        var btn = document.getElementById('douyu-hot-btn');
+        var wrap = document.getElementById('douyu-hot-wrap');
+        var listEl = document.getElementById('douyu-hot-list');
+        btn.disabled = true;
+        btn.textContent = '获取中...';
+        fetch('/api/douyu/hot_rooms')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                btn.disabled = false;
+                btn.textContent = '热度榜 Top10';
+                wrap.style.display = 'block';
+                listEl.innerHTML = '';
+                if (!d || !d.ok || !(d.rooms || []).length) {
+                    listEl.innerHTML = '<span class="dmr-hint" style="color:var(--danger-color);">' + esc((d && d.message) || '未获取到开播房间') + '</span>';
+                    return;
+                }
+                (d.rooms || []).forEach(function (rm) {
+                    var chip = document.createElement('button');
+                    chip.className = 'helper-chip';
+                    chip.title = rm.title || '';
+                    var nameSpan = document.createElement('span');
+                    nameSpan.textContent = rm.uname || rm.rid;
+                    var idSpan = document.createElement('span');
+                    idSpan.className = 'helper-chip-id';
+                    idSpan.textContent = String(rm.rid);
+                    chip.appendChild(nameSpan);
+                    chip.appendChild(idSpan);
+                    chip.onclick = function () {
+                        document.getElementById('douyu-probe-room').value = String(rm.rid);
+                        copyHelperValue(rm.rid);
+                    };
+                    listEl.appendChild(chip);
+                });
+            })
+            .catch(function (e) {
+                btn.disabled = false;
+                btn.textContent = '热度榜 Top10';
+                wrap.style.display = 'block';
+                listEl.innerHTML = '<span class="dmr-hint" style="color:var(--danger-color);">获取失败: ' + esc(String(e)) + '</span>';
+            });
     }
 
     function runDouyuCdnProbe() {
@@ -955,10 +976,11 @@
 
         btn.disabled = true;
         btn.textContent = '测速中...';
+        statusEl.style.display = 'block';
         statusEl.style.color = '';
-        statusEl.textContent = '正在获取斗鱼房间与各 CDN 线路并拉流检测（约需 15~30 秒），请稍候...';
+        statusEl.textContent = '正在拉流检测各 CDN 线路（每线 ' + duration + ' 秒），请稍候...';
         roomBox.style.display = 'none';
-        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);text-align:center;">正在测速中...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">测速中...</td></tr>';
 
         fetch('/api/douyu/cdn_probe', {
             method: 'POST',
@@ -970,33 +992,28 @@
                 btn.disabled = false;
                 btn.textContent = '开始测速';
                 if (!d || !d.ok) {
+                    statusEl.style.display = 'block';
                     statusEl.style.color = 'var(--danger-color)';
                     statusEl.textContent = (d && d.message) ? d.message : '测线失败';
-                    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--danger-color);text-align:center;">' + esc(statusEl.textContent) + '</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--danger-color);text-align:center;">' + esc(statusEl.textContent) + '</td></tr>';
                     return;
                 }
+                statusEl.style.display = 'none';
                 var rm = d.room || {};
                 roomBox.style.display = 'block';
-                roomBox.innerHTML = '测试房间：<strong>' + esc(rm.uname || '') + '</strong>（<code>' + esc(rm.rid || '') + '</code>）' +
-                    (rm.title ? ' — ' + esc(rm.title) : '') +
-                    ' <span class="dmr-hint" style="margin-left:8px;">[' + esc(rm.source || '') + (d.logged_in ? ' · 已用登录态' : ' · 游客态') + ']</span>';
-
-                statusEl.style.color = 'var(--success-color)';
-                statusEl.textContent = d.recommended
-                    ? ('测线完成，推荐线路：' + d.recommended + '（单线测试 ' + d.duration + ' 秒）')
-                    : ('测线完成（共 ' + (d.results || []).length + ' 条线路）');
+                roomBox.innerHTML = '房间：' + esc(rm.uname || '') + ' (' + esc(rm.rid || '') + ')' +
+                    (rm.title ? ' - ' + esc(rm.title) : '') +
+                    ' | 单线 ' + d.duration + ' 秒' +
+                    (d.logged_in ? ' | 登录态' : ' | 游客态');
 
                 var rows = d.results || [];
                 if (!rows.length) {
-                    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);text-align:center;">未获取到可用线路</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text-muted);text-align:center;">未获取到可用线路</td></tr>';
                     return;
                 }
                 tbody.innerHTML = rows.map(function (item) {
-                    var isRec = d.recommended && item.cdn === d.recommended;
-                    var rowStyle = isRec ? ' style="background:rgba(76,175,80,0.08);"' : '';
-                    var cdnCell = '<code>' + esc(item.cdn) + '</code>' +
-                        (isRec ? ' <span style="color:var(--success-color);font-size:0.76rem;font-weight:bold;">推荐</span>' : '') +
-                        (item.is_scdn ? ' <span style="color:var(--warn-color);font-size:0.76rem;">(退回scdn)</span>' : '');
+                    var cdnBtn = '<button class="helper-code-btn" onclick=\'copyHelperValue("douyu_cdn: " + ' + JSON.stringify(item.cdn) + ')\'>' + esc(item.cdn) + '</button>' +
+                        (item.is_scdn ? ' <span style="color:var(--warn-color);font-size:0.76rem;">(scdn)</span>' : '');
                     var actualCell = esc(item.host || item.actual_cdn || '—');
                     var ttfbCell = item.ttfb_ms != null ? (item.ttfb_ms + ' ms') : '—';
                     var fpsColor = item.status === 'ok' ? 'var(--success-color)' : (item.status === 'warn' ? 'var(--warn-color)' : 'var(--danger-color)');
@@ -1005,26 +1022,23 @@
                         : '<span style="color:' + fpsColor + ';font-weight:bold;">' + item.fps + ' fps</span>';
                     var bitrateCell = item.status === 'error' ? '—' : (item.bitrate_mbps + ' Mbps');
                     var gapCell = item.status === 'error'
-                        ? '<span style="color:var(--text-muted);font-size:0.78rem;">' + esc((item.error || '').slice(0, 24)) + '</span>'
+                        ? '<span style="color:var(--text-muted);font-size:0.78rem;">' + esc((item.error || '').slice(0, 28)) + '</span>'
                         : ('<span style="color:' + (item.max_gap_s >= 1.5 ? 'var(--warn-color)' : 'inherit') + ';">' + item.max_gap_s + ' s</span>');
-                    var copyBtn = item.status === 'error'
-                        ? '<span style="color:var(--text-muted);font-size:0.78rem;">不可用</span>'
-                        : '<button class="btn-subtle btn-sm" onclick=\'copyTextToTip("douyu_cdn: " + ' + JSON.stringify(item.cdn) + ', document.getElementById("douyu-cdn-copy-tip"))\'>复制配置</button>';
-                    return '<tr' + rowStyle + '>' +
-                        '<td class="col-left">' + cdnCell + '</td>' +
+                    return '<tr>' +
+                        '<td class="col-left">' + cdnBtn + '</td>' +
                         '<td class="col-left">' + esc(item.name || '') + '</td>' +
                         '<td class="col-left" style="font-size:0.8rem;color:var(--text-muted);" title="' + esc(item.actual_cdn || '') + '">' + actualCell + '</td>' +
                         '<td class="col-center">' + ttfbCell + '</td>' +
                         '<td class="col-center">' + fpsCell + '</td>' +
                         '<td class="col-center">' + bitrateCell + '</td>' +
                         '<td class="col-center">' + gapCell + '</td>' +
-                        '<td class="col-actions">' + copyBtn + '</td>' +
                         '</tr>';
                 }).join('');
             })
             .catch(function (e) {
                 btn.disabled = false;
                 btn.textContent = '开始测速';
+                statusEl.style.display = 'block';
                 statusEl.style.color = 'var(--danger-color)';
                 statusEl.textContent = '请求失败: ' + e;
             });
@@ -1040,7 +1054,7 @@
     }
 
     function switchHelperTab(tab) {
-        ['zones', 'seasons', 'placeholders'].forEach(function (name) {
+        ['zones', 'seasons', 'placeholders', 'douyu'].forEach(function (name) {
             var pane = document.getElementById('helper-pane-' + name);
             var btn = document.getElementById('helper-tab-' + name);
             var active = name === tab;
@@ -1054,7 +1068,7 @@
 
     function loadZones(forceRefresh) {
         var st = document.getElementById('zones-status');
-        st.textContent = '正在从 B站创作中心拉取最新分区...';
+        st.textContent = '正在加载分区...';
         var url = '/api/bili/zones' + (forceRefresh ? '?refresh=1' : '');
         fetch(url)
             .then(function (r) { return r.json(); })
@@ -1066,7 +1080,7 @@
                     return;
                 }
                 _helperZones = d.zones || [];
-                st.textContent = '使用账号 ' + d.account + ' 获取到 ' + _helperZones.length + ' 个主分区（点击子分区按钮即可复制 tid）';
+                st.textContent = '';
                 renderZones();
             })
             .catch(function (e) { st.textContent = '请求失败: ' + e; });
@@ -1146,7 +1160,7 @@
                     return;
                 }
                 _helperSeasons = d.seasons || [];
-                st.textContent = '账号 ' + d.account + ' 共 ' + _helperSeasons.length + ' 个合集（点击编号复制 season_id，或点击「同步标题」同步合集分集标题）';
+                st.textContent = '';
                 renderSeasons();
             })
             .catch(function (e) { st.textContent = '请求失败: ' + e; });

@@ -258,6 +258,8 @@ class DanmakuRender(): # 被 main.py 直接 DanmakuRender(config, logger=logger)
 
     def _job_clean_temp(self):
         """定时任务：清理 .temp 下已过期的临时文件/文件夹（文件名末尾的时间戳为过期时刻）。"""
+        if not os.path.isdir('.temp'):
+            return
         for file in os.listdir('.temp'):
             try:
                 basename = os.path.splitext(os.path.basename(file))[0]

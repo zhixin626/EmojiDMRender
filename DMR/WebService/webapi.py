@@ -123,7 +123,7 @@ from DMR.utils.console_buffer import (
 from DMR.utils.bili_season import list_seasons, list_zones, sync_section_episode_titles
 from DMR.utils.session_record import encode_dt, humanize_dt
 from DMR.Login import CookieManager
-from DMR.LiveAPI.Stream.douyu import probe_douyu_cdns
+from DMR.LiveAPI.Stream.douyu import list_hot_douyu_rooms, probe_douyu_cdns
 from DMR.EmojiPack import bilibili as emoji_bilibili, douyin as emoji_douyin, douyu as emoji_douyu, common as emoji_common
 
 class WebApi:
@@ -578,6 +578,15 @@ class WebApi:
                 return {'ok': False, 'account': acc, 'accounts': accounts, 'message': f'拉取合集失败: {e}'}
             return {'ok': True, 'account': acc, 'accounts': accounts, 'seasons': seasons}
 
+        @app.route('/api/douyu/hot_rooms')
+        @self.login_required
+        def douyu_hot_rooms_api():
+            try:
+                rooms = list_hot_douyu_rooms(limit=10)
+            except Exception as e:
+                return {'ok': False, 'rooms': [], 'message': f'获取热度榜失败: {e}'}
+            return {'ok': True, 'rooms': rooms}
+
         @app.route('/api/douyu/cdn_probe', methods=['POST'])
         @self.login_required
         def douyu_cdn_probe_api():
@@ -587,7 +596,7 @@ class WebApi:
                 duration = float(data.get('duration', 5.0))
             except (TypeError, ValueError):
                 duration = 5.0
-            duration = max(3.0, min(8.0, duration))
+            duration = max(3.0, min(60.0, duration))
 
             task_rooms = []
             dmr = getattr(self.engine, 'dmr', None)

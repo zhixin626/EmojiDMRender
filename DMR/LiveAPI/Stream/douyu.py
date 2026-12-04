@@ -520,8 +520,8 @@ def _extract_douyu_room_id(room_input: str) -> str:
     return text
 
 
-def find_hot_douyu_room(timeout: float = 8.0) -> dict[str, Any] | None:
-    """从斗鱼公开全站热度榜挑选一个正在开播的房间。"""
+def list_hot_douyu_rooms(limit: int = 10, timeout: float = 8.0) -> list[dict[str, Any]]:
+    """从斗鱼公开全站热度榜获取热度最高的开播房间列表。"""
     headers = {
         "User-Agent": DOUYU_LOGIN_UA,
         "Referer": f"https://{DOUYU_WEB_DOMAIN}/",
@@ -534,17 +534,28 @@ def find_hot_douyu_room(timeout: float = 8.0) -> dict[str, Any] | None:
     resp.raise_for_status()
     payload = resp.json()
     items = (payload.get("data") or {}).get("rl") or []
+    rooms = []
     for item in items:
         rid = str(item.get("rid") or "").strip()
         if not rid.isdigit():
             continue
-        return {
-            "rid": rid,
-            "uname": str(item.get("nn") or f"douyu{rid}"),
-            "title": str(item.get("rn") or ""),
-            "hot": item.get("ol"),
-        }
-    return None
+        rooms.append(
+            {
+                "rid": rid,
+                "uname": str(item.get("nn") or f"douyu{rid}"),
+                "title": str(item.get("rn") or ""),
+                "hot": item.get("ol"),
+            }
+        )
+        if len(rooms) >= limit:
+            break
+    return rooms
+
+
+def find_hot_douyu_room(timeout: float = 8.0) -> dict[str, Any] | None:
+    """从斗鱼公开全站热度榜挑选一个正在开播的房间。"""
+    rooms = list_hot_douyu_rooms(limit=1, timeout=timeout)
+    return rooms[0] if rooms else None
 
 
 def _parse_flv_probe_stats(chunks, duration: float = 5.0, ttfb_ms: float = 0.0) -> dict[str, Any]:
@@ -709,7 +720,7 @@ def probe_douyu_cdns(
     task_rooms: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """对斗鱼各非 scdn 线路执行短时内存测线，返回房间信息及对比结果。"""
-    duration = max(2.0, min(10.0, float(duration or 5.0)))
+    duration = max(2.0, min(60.0, float(duration or 5.0)))
     api = None
     room_meta: dict[str, Any] = {}
     use_cookies = douyu_cookies
