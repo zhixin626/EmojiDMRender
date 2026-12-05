@@ -72,7 +72,52 @@ html[data-theme="sky"] {
 }
 
 /* 手机横屏时 iOS 会自动放大文字，关掉它，横竖屏字号一致 */
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    color-scheme: dark;
+    background-color: var(--bg-color);
+}
+
+/* ===== 统一深色滚动条样式（跟随主题变量） ===== */
+*::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+    background-color: var(--border-strong);
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+    min-width: 28px;
+    min-height: 28px;
+}
+*::-webkit-scrollbar-thumb:hover {
+    background-color: var(--accent-border);
+}
+*::-webkit-scrollbar-thumb:active {
+    background-color: var(--accent-color);
+}
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
+*::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* 仅在不支持 ::-webkit-scrollbar 的浏览器（如 Firefox）启用标准属性，
+   避免 Chromium 121+ 因声明 scrollbar-width/color 而忽略 ::-webkit-scrollbar */
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-strong) transparent;
+    }
+}
 
 body {
     /* 补上中文字体，避免中文回退到奇怪的默认字体 */
