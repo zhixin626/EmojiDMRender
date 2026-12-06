@@ -415,6 +415,24 @@ class WebApi:
                 path = dmr.config.global_config_path
             return path
 
+        @app.route('/api/config/default')
+        @self.login_required
+        def config_default_api():
+            """读取程序内置的 default.yml，供网页配置页只读参考。"""
+            path = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                'Config',
+                'default.yml',
+            )
+            if not os.path.exists(path):
+                return {'ok': False, 'message': '找不到默认配置文件 default.yml'}, 404
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    content = f.read()
+            except Exception as e:
+                return {'ok': False, 'message': f'读取失败: {e}'}, 500
+            return {'ok': True, 'filename': 'default.yml', 'content': content}
+
         @app.route('/api/config/content/<filename>')
         @self.login_required
         def config_content_api(filename):

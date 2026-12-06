@@ -746,6 +746,5 @@ h2 > span { display: inline-block; }
     h2 { font-size: 1.05rem; margin-bottom: 0.4rem; }
     th, td { padding: 6px 8px; }
     table { font-size: 0.92rem; }
-    #edit-body { min-height: 40vh !important; }
     .login-body { height: auto; min-height: 100vh; }
 }

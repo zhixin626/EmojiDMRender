@@ -6,6 +6,7 @@
         <h2>Config</h2>
         <div class="btn-row">
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
+            <button class="btn-subtle" onclick="openDefaultConfig()" title="查看程序内置默认配置（只读参考）">默认配置</button>
             <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()" title="立即热应用所有任务配置改动（全局配置需重启生效）">全部应用</button>
             <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()" title="将所有未应用的改动回退到上次已应用版本（直接改磁盘文件）">全部撤销</button>
             <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()" title="保留磁盘上的改动，暂不热应用并消除红点提醒，下次重启程序时自动生效">全部重启生效</button>
@@ -109,21 +110,170 @@
 </div>
 
 <div id="edit-overlay" class="dmr-overlay" onclick="if(event.target===this)closeEdit()">
-    <div class="dmr-modal" style="width:820px;max-height:86vh;">
+    <div class="dmr-modal" style="width:1120px;max-width:94vw;height:86vh;max-height:90vh;">
         <div class="dmr-modal-head">
-            <div>编辑配置 - <span id="edit-title" style="color:var(--accent-text);"></span></div>
-            <button class="btn-subtle" onclick="openUploadHelper('zones')" style="font-size:0.82rem;">投稿速查（分区 / 合集 / 占位符）</button>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span>编辑配置 - <span id="edit-title" style="color:var(--accent-text);"></span></span>
+                <span id="edit-dirty-badge" class="dmr-hint" style="display:none;color:var(--warn-color);">● 未保存</span>
+            </div>
+            <div class="btn-row">
+                <button class="btn-subtle" onclick="openDefaultConfig()" style="font-size:0.82rem;" title="查看程序内置默认配置（只读参考）">默认配置</button>
+                <button class="btn-subtle" onclick="openUploadHelper('zones')" style="font-size:0.82rem;">投稿速查（分区 / 合集 / 占位符）</button>
+            </div>
         </div>
-        <textarea id="edit-body" spellcheck="false" style="margin:0;padding:10px 16px;flex:1;min-height:400px;background:var(--surface-bg);color:var(--text-color);border:none;outline:none;font-family:Consolas,monospace;font-size:0.82rem;line-height:1.45;resize:vertical;"></textarea>
-        <div id="edit-error" style="display:none;color:var(--danger-color);padding:6px 16px;font-size:0.8rem;white-space:pre-wrap;background:var(--surface-bg);border-top:1px solid var(--border-color);"></div>
+        <div class="yaml-editor">
+            <div id="edit-gutter" class="yaml-gutter" aria-hidden="true"></div>
+            <div class="yaml-stage">
+                <pre id="edit-highlight" class="yaml-highlight" aria-hidden="true"></pre>
+                <textarea id="edit-body" class="yaml-input" spellcheck="false" wrap="off"></textarea>
+            </div>
+        </div>
+        <div id="edit-error" style="display:none;color:var(--danger-color);padding:7px 16px;font-size:0.8rem;white-space:pre-wrap;background:var(--surface-bg);border-top:1px solid var(--border-color);max-height:110px;overflow:auto;"></div>
         <div class="dmr-modal-foot between">
-            <button class="btn-primary" onclick="saveEdit()">保存</button>
-            <button class="btn-subtle" onclick="closeEdit()">取消</button>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span id="edit-cursor-pos" class="dmr-hint" style="font-family:Consolas,monospace;">行 1, 列 1</span>
+                <span class="dmr-hint">Tab 缩进 · Shift+Tab 反缩进 · Ctrl+/ 注释 · Ctrl+S 保存</span>
+            </div>
+            <div class="btn-row">
+                <button class="btn-subtle" onclick="closeEdit()">取消</button>
+                <button id="edit-save-btn" class="btn-primary" onclick="saveEdit()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="default-overlay" class="dmr-overlay" style="z-index:1150;" onclick="if(event.target===this)closeDefaultConfig()">
+    <div class="dmr-modal" style="width:1040px;max-width:94vw;height:84vh;max-height:90vh;">
+        <div class="dmr-modal-head">
+            <div>默认配置参考 - <span style="color:var(--accent-text);">default.yml</span> <span class="dmr-hint">（只读）</span></div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <input id="default-search" type="text" placeholder="搜索配置项或注释（Enter 下一个）" style="width:240px;padding:5px 10px;font-family:inherit;font-size:0.84rem;border-radius:6px;" oninput="renderDefaultSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpDefaultMatch(event.shiftKey?-1:1);}">
+                <span id="default-search-count" class="dmr-hint" style="min-width:56px;text-align:center;"></span>
+            </div>
+        </div>
+        <div class="yaml-editor">
+            <div id="default-gutter" class="yaml-gutter" aria-hidden="true"></div>
+            <pre id="default-body" class="yaml-readonly"></pre>
+        </div>
+        <div class="dmr-modal-foot between">
+            <span class="dmr-hint">程序内置默认配置（只读参考，如需修改请在任务配置或 global.yml 中覆盖）</span>
+            <button class="btn-subtle" onclick="closeDefaultConfig()">关闭</button>
         </div>
     </div>
 </div>
 
 <style>
+    /* ===== 轻量 YAML 编辑器与只读高亮查看器 ===== */
+    .yaml-editor {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        background: var(--surface-bg);
+        overflow: hidden;
+    }
+    .yaml-gutter {
+        width: 50px;
+        flex-shrink: 0;
+        overflow: hidden;
+        padding: 12px 8px 36px 4px;
+        text-align: right;
+        font-family: Consolas, ui-monospace, 'Cascadia Mono', monospace;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--text-muted);
+        opacity: 0.72;
+        background: var(--input-bg);
+        border-right: 1px solid var(--border-color);
+        user-select: none;
+        box-sizing: border-box;
+    }
+    .yaml-ln {
+        height: 20px;
+        line-height: 20px;
+    }
+    .yaml-ln.is-err {
+        color: var(--danger-color);
+        font-weight: bold;
+    }
+    .yaml-ln.is-hit {
+        color: var(--accent-text);
+        font-weight: bold;
+    }
+    .yaml-stage {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+    }
+    .yaml-highlight,
+    .yaml-input,
+    .yaml-readonly {
+        margin: 0;
+        padding: 12px 16px 36px 14px;
+        font-family: Consolas, ui-monospace, 'Cascadia Mono', monospace;
+        font-size: 13px;
+        line-height: 20px;
+        tab-size: 2;
+        white-space: pre;
+        box-sizing: border-box;
+    }
+    .yaml-highlight {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        color: var(--text-color);
+    }
+    .yaml-input {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        height: 100%;
+        border: none;
+        outline: none;
+        resize: none;
+        border-radius: 0;
+        background: transparent;
+        color: transparent;
+        caret-color: var(--accent-color);
+        overflow: auto;
+    }
+    .yaml-input::selection {
+        background: rgba(255, 255, 255, 0.16);
+        color: transparent;
+    }
+    .yaml-readonly {
+        flex: 1;
+        min-width: 0;
+        overflow: auto;
+        color: var(--text-color);
+        user-select: text;
+    }
+    .yh-line {
+        display: block;
+        min-height: 20px;
+    }
+    .yh-line.is-err {
+        background: rgba(224, 102, 102, 0.18);
+    }
+    .yh-line.is-hit {
+        background: var(--accent-soft);
+    }
+    .yh-line.is-hit-cur {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: inset 2px 0 0 var(--accent-color);
+    }
+    .yh-comment { color: var(--text-muted); font-style: italic; }
+    .yh-key     { color: var(--accent-text); font-weight: 600; }
+    .yh-punct   { color: var(--text-muted); }
+    .yh-str     { color: var(--success-color); }
+    .yh-bool    { color: var(--warn-color); font-weight: 600; }
+    .yh-num     { color: var(--secondary-color); }
+    .yh-anchor  { color: var(--accent-color); }
+    @media (max-width: 640px) {
+        .yaml-gutter { width: 38px; padding-right: 6px; font-size: 12px; }
+        .yaml-highlight, .yaml-input, .yaml-readonly { padding: 10px 12px 28px 10px; font-size: 12px; }
+    }
     #helper-dialog {
         height: min(640px, 84vh);
         width: 820px;
@@ -456,31 +606,281 @@
         undeferConfig(fn);  // 取消忽略
     }
 
+    // ===== YAML 语法高亮与行号生成 =====
+    function splitYamlComment(text) {
+        var inSingle = false, inDouble = false;
+        for (var i = 0; i < text.length; i++) {
+            var ch = text[i];
+            if (ch === "'" && !inDouble) {
+                if (inSingle && text[i + 1] === "'") { i++; continue; }
+                inSingle = !inSingle;
+            } else if (ch === '"' && !inSingle) {
+                if (ch === '"' && text[i - 1] === '\\') continue;
+                inDouble = !inDouble;
+            } else if (ch === '#' && !inSingle && !inDouble && (i === 0 || /\s/.test(text[i - 1]))) {
+                return [text.slice(0, i), text.slice(i)];
+            }
+        }
+        return [text, ''];
+    }
+
+    function highlightYamlScalar(raw) {
+        if (!raw) return '';
+        var mLead = /^(\s*)(.*)$/.exec(raw);
+        var lead = mLead[1], body = mLead[2];
+        if (!body) return esc(raw);
+
+        // 块标量指示符 | / >
+        if (/^[|>][+-]?\d*$/.test(body)) {
+            return esc(lead) + '<span class="yh-punct">' + esc(body) + '</span>';
+        }
+        // 锚点 / 别名 &name / *name
+        if (/^[&*]\S+$/.test(body)) {
+            return esc(lead) + '<span class="yh-anchor">' + esc(body) + '</span>';
+        }
+        // 行内数组 [...] 或映射 {...}
+        if ((body[0] === '[' && body[body.length - 1] === ']') ||
+            (body[0] === '{' && body[body.length - 1] === '}')) {
+            return esc(lead) + highlightYamlInlineTokens(body);
+        }
+        // 引号字符串
+        if ((body[0] === "'" && body[body.length - 1] === "'") ||
+            (body[0] === '"' && body[body.length - 1] === '"')) {
+            return esc(lead) + '<span class="yh-str">' + esc(body) + '</span>';
+        }
+        // 布尔 / 空值
+        if (/^(true|false|yes|no|on|off|null|~)$/i.test(body)) {
+            return esc(lead) + '<span class="yh-bool">' + esc(body) + '</span>';
+        }
+        // 数字
+        if (/^-?\d+(\.\d+)?$/.test(body)) {
+            return esc(lead) + '<span class="yh-num">' + esc(body) + '</span>';
+        }
+        return esc(raw);
+    }
+
+    function highlightYamlInlineTokens(expr) {
+        var out = '', i = 0;
+        while (i < expr.length) {
+            var ch = expr[i];
+            if (ch === "'" || ch === '"') {
+                var q = ch, j = i + 1;
+                while (j < expr.length) {
+                    if (expr[j] === q) {
+                        if (q === "'" && expr[j + 1] === "'") { j += 2; continue; }
+                        if (q === '"' && expr[j - 1] === '\\') { j++; continue; }
+                        j++; break;
+                    }
+                    j++;
+                }
+                out += '<span class="yh-str">' + esc(expr.slice(i, j)) + '</span>';
+                i = j;
+                continue;
+            }
+            if (ch === '[' || ch === ']' || ch === '{' || ch === '}' || ch === ',' || ch === ':') {
+                out += '<span class="yh-punct">' + esc(ch) + '</span>';
+                i++;
+                continue;
+            }
+            var mWord = /^[^\s\[\]{},:'"]+/.exec(expr.slice(i));
+            if (mWord) {
+                var w = mWord[0];
+                var after = expr.slice(i + w.length);
+                if (/^\s*:/.test(after)) {
+                    out += '<span class="yh-key">' + esc(w) + '</span>';
+                } else if (/^(true|false|yes|no|on|off|null|~)$/i.test(w)) {
+                    out += '<span class="yh-bool">' + esc(w) + '</span>';
+                } else if (/^-?\d+(\.\d+)?$/.test(w)) {
+                    out += '<span class="yh-num">' + esc(w) + '</span>';
+                } else {
+                    out += esc(w);
+                }
+                i += w.length;
+                continue;
+            }
+            out += esc(ch);
+            i++;
+        }
+        return out;
+    }
+
+    function highlightYamlLine(line) {
+        if (!line) return '';
+        // 文档分隔符 --- / ...
+        if (/^(---|\.\.\.)\s*$/.test(line)) {
+            return '<span class="yh-punct">' + esc(line) + '</span>';
+        }
+        var parts = splitYamlComment(line);
+        var code = parts[0], comment = parts[1];
+        var out = '';
+        if (code) {
+            var rest = code;
+            var indentMatch = /^(\s*)/.exec(rest);
+            if (indentMatch[1]) {
+                out += esc(indentMatch[1]);
+                rest = rest.slice(indentMatch[1].length);
+            }
+            // 列表项前缀 "- "
+            var dashMatch = /^(-\s+)(.*)$/.exec(rest);
+            if (dashMatch) {
+                out += '<span class="yh-punct">' + esc(dashMatch[1]) + '</span>';
+                rest = dashMatch[2];
+            } else if (rest === '-') {
+                out += '<span class="yh-punct">-</span>';
+                rest = '';
+            }
+            if (rest) {
+                // key: value（key 不能以引号或方括号开头，冒号后须为行尾或空白）
+                var kvMatch = /^([^:'"\[\]{}#]+?)(:\s*)(.*)$/.exec(rest);
+                if (kvMatch && rest[0] !== '-' && (kvMatch[2].length > 1 || kvMatch[3] === '')) {
+                    out += '<span class="yh-key">' + esc(kvMatch[1]) + '</span>' +
+                           '<span class="yh-punct">' + esc(kvMatch[2]) + '</span>' +
+                           highlightYamlScalar(kvMatch[3]);
+                } else {
+                    out += highlightYamlScalar(rest);
+                }
+            }
+        }
+        if (comment) {
+            out += '<span class="yh-comment">' + esc(comment) + '</span>';
+        }
+        return out;
+    }
+
+    function renderYamlGutter(gutterEl, lineCount, markSet, markClass) {
+        var parts = [];
+        for (var i = 1; i <= lineCount; i++) {
+            var cls = 'yaml-ln' + (markSet && markSet.has(i) ? (' ' + markClass) : '');
+            parts.push('<div class="' + cls + '">' + i + '</div>');
+        }
+        gutterEl.innerHTML = parts.join('');
+    }
+
+    function renderYamlHighlight(preEl, gutterEl, text, opts) {
+        opts = opts || {};
+        var lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+        var errLine = opts.errorLine || 0;
+        var hitLines = opts.hitLines || null;
+        var curHit = opts.curHitLine || 0;
+        var errSet = errLine ? new Set([errLine]) : null;
+        renderYamlGutter(gutterEl, lines.length, errSet || hitLines, errSet ? 'is-err' : 'is-hit');
+
+        var html = lines.map(function (line, idx) {
+            var ln = idx + 1;
+            var cls = 'yh-line';
+            if (ln === errLine) cls += ' is-err';
+            else if (ln === curHit) cls += ' is-hit-cur';
+            else if (hitLines && hitLines.has(ln)) cls += ' is-hit';
+            var inner = highlightYamlLine(line);
+            return '<span class="' + cls + '">' + (inner || ' ') + '</span>';
+        }).join('');
+        preEl.innerHTML = html;
+    }
+
+    // ===== 编辑配置弹窗 =====
     var editFile = null;
+    var _editOriginalContent = '';
+    var _editErrorLine = 0;
+
+    function syncEditScroll() {
+        var box = document.getElementById('edit-body');
+        var hl = document.getElementById('edit-highlight');
+        var gutter = document.getElementById('edit-gutter');
+        hl.scrollTop = box.scrollTop;
+        hl.scrollLeft = box.scrollLeft;
+        gutter.scrollTop = box.scrollTop;
+    }
+
+    function updateEditCursorPos() {
+        var box = document.getElementById('edit-body');
+        var posEl = document.getElementById('edit-cursor-pos');
+        if (!box || !posEl) return;
+        var pos = box.selectionStart || 0;
+        var before = box.value.slice(0, pos);
+        var lastNl = before.lastIndexOf('\n');
+        var line = before.split('\n').length;
+        var col = lastNl === -1 ? pos + 1 : (pos - lastNl);
+        posEl.textContent = '行 ' + line + ', 列 ' + col;
+    }
+
+    function updateEditView(clearError) {
+        var box = document.getElementById('edit-body');
+        if (clearError) _editErrorLine = 0;
+        renderYamlHighlight(
+            document.getElementById('edit-highlight'),
+            document.getElementById('edit-gutter'),
+            box.value,
+            { errorLine: _editErrorLine }
+        );
+        var dirty = editFile !== null && box.value !== _editOriginalContent;
+        document.getElementById('edit-dirty-badge').style.display = dirty ? '' : 'none';
+        syncEditScroll();
+        updateEditCursorPos();
+    }
+
     function openEdit(filename) {
         editFile = filename;
+        _editOriginalContent = '';
+        _editErrorLine = 0;
         document.getElementById('edit-title').textContent = filename;
+        document.getElementById('edit-dirty-badge').style.display = 'none';
         var errBox = document.getElementById('edit-error');
         errBox.style.display = 'none';
         var box = document.getElementById('edit-body');
         box.value = '加载中...';
+        box.disabled = true;
+        updateEditView(true);
         document.getElementById('edit-overlay').style.display = 'flex';
         fetch('/api/config/content/' + encodeURIComponent(filename))
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (!d.ok) { dmrAlert(d.message || '读取失败', { status: 'err' }); closeEdit(); return; }
-                box.value = d.content || '';
+                if (!d.ok) {
+                    box.disabled = false;
+                    editFile = null;
+                    document.getElementById('edit-overlay').style.display = 'none';
+                    dmrAlert(d.message || '读取失败', { status: 'err' });
+                    return;
+                }
+                var text = (d.content || '').replace(/\r\n/g, '\n');
+                _editOriginalContent = text;
+                box.value = text;
+                box.disabled = false;
+                box.scrollTop = 0;
+                box.scrollLeft = 0;
+                box.setSelectionRange(0, 0);
+                updateEditView(true);
+                box.focus();
             })
-            .catch(function (e) { dmrAlert('读取失败: ' + e, { status: 'err' }); closeEdit(); });
+            .catch(function (e) {
+                box.disabled = false;
+                editFile = null;
+                document.getElementById('edit-overlay').style.display = 'none';
+                dmrAlert('读取失败: ' + e, { status: 'err' });
+            });
     }
-    function closeEdit() {
+
+    async function closeEdit(force) {
+        var box = document.getElementById('edit-body');
+        if (!force && editFile !== null && !box.disabled && box.value !== _editOriginalContent) {
+            var ok = await dmrConfirm('当前配置有未保存的改动，确定直接放弃并关闭吗？', {
+                title: '放弃未保存改动',
+                confirmText: '放弃并关闭',
+                cancelText: '继续编辑',
+                danger: true,
+            });
+            if (!ok) return;
+        }
         document.getElementById('edit-overlay').style.display = 'none';
         editFile = null;
+        _editOriginalContent = '';
+        _editErrorLine = 0;
     }
+
     function saveEdit() {
         if (!editFile) return;
         var fn = editFile;
-        var content = document.getElementById('edit-body').value;
+        var box = document.getElementById('edit-body');
+        var content = box.value;
         fetch('/api/config/save/' + encodeURIComponent(fn), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ content: content })
@@ -488,8 +888,23 @@
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 var errBox = document.getElementById('edit-error');
-                if (!d.ok) { errBox.textContent = d.message || '保存失败'; errBox.style.display = 'block'; return; }
-                closeEdit();
+                if (!d.ok) {
+                    var msg = d.message || '保存失败';
+                    errBox.textContent = msg;
+                    errBox.style.display = 'block';
+                    var mLine = /\bline\s+(\d+)/i.exec(msg);
+                    if (mLine) {
+                        _editErrorLine = parseInt(mLine[1], 10) || 0;
+                        updateEditView(false);
+                        if (_editErrorLine > 0) {
+                            box.scrollTop = Math.max(0, (_editErrorLine - 4) * 20);
+                            syncEditScroll();
+                        }
+                    }
+                    return;
+                }
+                _editOriginalContent = content;
+                closeEdit(true);
                 refreshConfigList();
             })
             .catch(function (e) {
@@ -497,6 +912,215 @@
                 errBox.textContent = '请求失败: ' + e; errBox.style.display = 'block';
             });
     }
+
+    // YAML 编辑器快捷键：Tab / Shift+Tab / Enter 智能缩进 / Ctrl+/ 注释 / Ctrl+S 保存
+    (function initYamlEditor() {
+        var box = document.getElementById('edit-body');
+        box.addEventListener('input', function () { updateEditView(true); });
+        box.addEventListener('scroll', syncEditScroll);
+        box.addEventListener('click', updateEditCursorPos);
+        box.addEventListener('keyup', updateEditCursorPos);
+        box.addEventListener('keydown', function (e) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                saveEdit();
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+                e.preventDefault();
+                var val = box.value;
+                var start = box.selectionStart, end = box.selectionEnd;
+                var blockStart = val.lastIndexOf('\n', start - 1) + 1;
+                var endSearch = (end > start && val[end - 1] === '\n') ? end - 1 : end;
+                var blockEnd = val.indexOf('\n', endSearch);
+                if (blockEnd === -1) blockEnd = val.length;
+
+                var lines = val.slice(blockStart, blockEnd).split('\n');
+                var allCommented = lines.every(function (l) { return /^\s*#/.test(l) || !l.trim(); }) &&
+                                   lines.some(function (l) { return /^\s*#/.test(l); });
+                var newLines = lines.map(function (l) {
+                    if (!l.trim()) return l;
+                    if (allCommented) return l.replace(/^(\s*)#\s?/, '$1');
+                    return l.replace(/^(\s*)/, '$1# ');
+                });
+                var replaced = newLines.join('\n');
+                box.value = val.slice(0, blockStart) + replaced + val.slice(blockEnd);
+                box.setSelectionRange(blockStart, blockStart + replaced.length);
+                updateEditView(true);
+                return;
+            }
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                var val = box.value;
+                var start = box.selectionStart, end = box.selectionEnd;
+                if (start === end && !e.shiftKey) {
+                    box.value = val.slice(0, start) + '  ' + val.slice(end);
+                    box.setSelectionRange(start + 2, start + 2);
+                    updateEditView(true);
+                    return;
+                }
+                var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+                var endPos = (end > start && val[end - 1] === '\n') ? end - 1 : end;
+                var lineEnd = val.indexOf('\n', endPos);
+                if (lineEnd === -1) lineEnd = val.length;
+                var seg = val.slice(lineStart, lineEnd);
+                var lines = seg.split('\n');
+                var firstDelta = 0, totalDelta = 0;
+                var outLines = lines.map(function (l, idx) {
+                    if (e.shiftKey) {
+                        var m = /^ {1,2}/.exec(l);
+                        var rm = m ? m[0].length : 0;
+                        if (idx === 0) firstDelta = -rm;
+                        totalDelta -= rm;
+                        return l.slice(rm);
+                    }
+                    if (idx === 0) firstDelta = 2;
+                    totalDelta += 2;
+                    return '  ' + l;
+                });
+                var newSeg = outLines.join('\n');
+                box.value = val.slice(0, lineStart) + newSeg + val.slice(lineEnd);
+                var newStart = Math.max(lineStart, start + firstDelta);
+                var newEnd = Math.max(newStart, end + totalDelta);
+                box.setSelectionRange(newStart, newEnd);
+                updateEditView(true);
+                return;
+            }
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                var val = box.value;
+                var start = box.selectionStart, end = box.selectionEnd;
+                var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+                var curBefore = val.slice(lineStart, start);
+                var indent = (/^(\s*)/.exec(curBefore) || ['', ''])[1];
+                var codeBefore = splitYamlComment(curBefore)[0].trimEnd();
+                if (/:\s*$/.test(codeBefore) && !/^\s*#/.test(curBefore)) {
+                    indent += '  ';
+                }
+                var ins = '\n' + indent;
+                box.value = val.slice(0, start) + ins + val.slice(end);
+                var caret = start + ins.length;
+                box.setSelectionRange(caret, caret);
+                updateEditView(true);
+            }
+        });
+    })();
+
+    // ===== 只读默认配置参考弹窗 (default.yml) =====
+    var _defaultConfigContent = null;
+    var _defaultHitLines = [];
+    var _defaultHitIdx = -1;
+
+    function syncDefaultScroll() {
+        var body = document.getElementById('default-body');
+        var gutter = document.getElementById('default-gutter');
+        gutter.scrollTop = body.scrollTop;
+    }
+
+    function renderDefaultView() {
+        if (_defaultConfigContent === null) return;
+        var kw = (document.getElementById('default-search').value || '').trim().toLowerCase();
+        var lines = _defaultConfigContent.replace(/\r\n/g, '\n').split('\n');
+        _defaultHitLines = [];
+        if (kw) {
+            lines.forEach(function (l, idx) {
+                if (l.toLowerCase().indexOf(kw) !== -1) _defaultHitLines.push(idx + 1);
+            });
+        }
+        if (_defaultHitIdx >= _defaultHitLines.length) _defaultHitIdx = _defaultHitLines.length ? 0 : -1;
+        if (kw && _defaultHitIdx < 0 && _defaultHitLines.length) _defaultHitIdx = 0;
+
+        var curHitLine = (_defaultHitIdx >= 0 && _defaultHitIdx < _defaultHitLines.length) ? _defaultHitLines[_defaultHitIdx] : 0;
+        var hitSet = _defaultHitLines.length ? new Set(_defaultHitLines) : null;
+        renderYamlHighlight(
+            document.getElementById('default-body'),
+            document.getElementById('default-gutter'),
+            _defaultConfigContent,
+            { hitLines: hitSet, curHitLine: curHitLine }
+        );
+        var countEl = document.getElementById('default-search-count');
+        countEl.textContent = kw
+            ? (_defaultHitLines.length ? ((_defaultHitIdx + 1) + ' / ' + _defaultHitLines.length) : '0 个匹配')
+            : '';
+    }
+
+    function renderDefaultSearch() {
+        _defaultHitIdx = 0;
+        renderDefaultView();
+        if (_defaultHitLines.length) {
+            var body = document.getElementById('default-body');
+            body.scrollTop = Math.max(0, (_defaultHitLines[0] - 4) * 20);
+            syncDefaultScroll();
+        }
+    }
+
+    function jumpDefaultMatch(step) {
+        if (!_defaultHitLines.length) return;
+        _defaultHitIdx = (_defaultHitIdx + step + _defaultHitLines.length) % _defaultHitLines.length;
+        renderDefaultView();
+        var body = document.getElementById('default-body');
+        body.scrollTop = Math.max(0, (_defaultHitLines[_defaultHitIdx] - 4) * 20);
+        syncDefaultScroll();
+    }
+
+    function openDefaultConfig() {
+        var overlay = document.getElementById('default-overlay');
+        var body = document.getElementById('default-body');
+        var gutter = document.getElementById('default-gutter');
+        document.getElementById('default-search').value = '';
+        document.getElementById('default-search-count').textContent = '';
+        _defaultHitLines = [];
+        _defaultHitIdx = -1;
+        overlay.style.display = 'flex';
+        if (_defaultConfigContent !== null) {
+            renderDefaultView();
+            body.scrollTop = 0;
+            syncDefaultScroll();
+            document.getElementById('default-search').focus();
+            return;
+        }
+        gutter.innerHTML = '<div class="yaml-ln">1</div>';
+        body.textContent = '加载中...';
+        fetch('/api/config/default')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.ok) {
+                    closeDefaultConfig();
+                    dmrAlert((d && d.message) || '读取默认配置失败', { status: 'err' });
+                    return;
+                }
+                _defaultConfigContent = String(d.content || '').replace(/\r\n/g, '\n');
+                renderDefaultView();
+                body.scrollTop = 0;
+                syncDefaultScroll();
+                document.getElementById('default-search').focus();
+            })
+            .catch(function (e) {
+                closeDefaultConfig();
+                dmrAlert('读取默认配置失败: ' + e, { status: 'err' });
+            });
+    }
+
+    function closeDefaultConfig() {
+        document.getElementById('default-overlay').style.display = 'none';
+    }
+
+    document.getElementById('default-body').addEventListener('scroll', syncDefaultScroll);
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var dlg = document.getElementById('dmr-dialog-overlay');
+        var res = document.getElementById('dmr-result-overlay');
+        if ((dlg && dlg.style.display === 'flex') || (res && res.style.display === 'flex')) return;
+        var def = document.getElementById('default-overlay');
+        if (def && def.style.display === 'flex') { closeDefaultConfig(); return; }
+        var helper = document.getElementById('helper-overlay');
+        if (helper && helper.style.display === 'flex') { closeUploadHelper(); return; }
+        var diff = document.getElementById('diff-overlay');
+        if (diff && diff.style.display === 'flex') { closeDiff(); return; }
+        var edit = document.getElementById('edit-overlay');
+        if (edit && edit.style.display === 'flex') { closeEdit(); }
+    });
 </script>
 
 <script>
