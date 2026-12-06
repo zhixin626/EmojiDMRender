@@ -7,6 +7,7 @@
         <div class="btn-row">
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
             <button class="btn-subtle" onclick="openDefaultConfig()" title="查看程序内置默认配置（只读参考）">默认配置</button>
+            <button class="btn-primary" onclick="openNewConfigDialog()" title="新建一个任务配置文件">＋ 新增配置</button>
             <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()" title="立即热应用所有任务配置改动（全局配置需重启生效）">全部应用</button>
             <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()" title="将所有未应用的改动回退到上次已应用版本（直接改磁盘文件）">全部撤销</button>
             <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()" title="保留磁盘上的改动，暂不热应用并消除红点提醒，下次重启程序时自动生效">全部重启生效</button>
@@ -130,14 +131,38 @@
         </div>
         <div id="edit-error" style="display:none;color:var(--danger-color);padding:7px 16px;font-size:0.8rem;white-space:pre-wrap;background:var(--surface-bg);border-top:1px solid var(--border-color);max-height:110px;overflow:auto;"></div>
         <div class="dmr-modal-foot between">
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-                <span id="edit-cursor-pos" class="dmr-hint" style="font-family:Consolas,monospace;">行 1, 列 1</span>
-                <span class="dmr-hint">Tab 缩进 · Shift+Tab 反缩进 · Ctrl+/ 注释 · Ctrl+S 保存</span>
-            </div>
+            <span class="dmr-hint">Tab 缩进 · Shift+Tab 反缩进 · Ctrl+/ 注释 · Ctrl+Z 撤销 · Ctrl+S 保存</span>
             <div class="btn-row">
                 <button class="btn-subtle" onclick="closeEdit()">取消</button>
                 <button id="edit-save-btn" class="btn-primary" onclick="saveEdit()">保存</button>
             </div>
+        </div>
+    </div>
+</div>
+
+<div id="new-config-overlay" class="dmr-overlay" style="z-index:1120;" onclick="if(event.target===this)closeNewConfigDialog()">
+    <div class="dmr-modal" role="dialog" aria-modal="true" style="width:460px;">
+        <div class="dmr-modal-head">新增任务配置</div>
+        <div class="dmr-modal-body">
+            <label class="dmr-form-row">
+                <span class="dmr-form-label" style="width:52px;">文件名</span>
+                <input id="new-config-name" placeholder="输入任务名，如 主播名" oninput="updateNewConfigHint()" onkeydown="if(event.key==='Enter'){event.preventDefault();submitNewConfig();}">
+            </label>
+            <div class="dmr-hint">将创建：<code id="new-config-file-hint" style="color:var(--text-color);">configs/任务名.yml</code>（保存后才写入磁盘）</div>
+            <div class="dmr-form-row" style="align-items:flex-start;">
+                <span class="dmr-form-label" style="width:52px;padding-top:6px;">模板</span>
+                <div id="new-config-tpl-group" class="btn-row" style="flex:1;gap:6px;">
+                    <button type="button" class="btn-subtle active" data-tpl="minimal" onclick="selectNewConfigTpl('minimal')">精简模板</button>
+                    <button type="button" id="tpl-btn-example" class="btn-subtle" data-tpl="example" onclick="selectNewConfigTpl('example')">完整示例</button>
+                    <button type="button" class="btn-subtle" data-tpl="blank" onclick="selectNewConfigTpl('blank')">空白文件</button>
+                </div>
+            </div>
+            <div id="new-config-tpl-desc" class="dmr-hint">仅含 enable 与直播间地址等核心字段，其余继承 global.yml / default.yml。</div>
+            <div id="new-config-err" style="display:none;color:var(--danger-color);font-size:0.8rem;"></div>
+        </div>
+        <div class="dmr-modal-foot between">
+            <button type="button" class="btn-subtle" onclick="closeNewConfigDialog()">取消</button>
+            <button type="button" id="new-config-ok-btn" class="btn-primary" onclick="submitNewConfig()">创建并编辑</button>
         </div>
     </div>
 </div>
@@ -777,10 +802,16 @@
         preEl.innerHTML = html;
     }
 
-    // ===== 编辑配置弹窗 =====
+    // ===== 编辑配置弹窗（含撤销/重做历史栈与新建配置） =====
     var editFile = null;
+    var _editIsNew = false;
     var _editOriginalContent = '';
     var _editErrorLine = 0;
+    var _editUndoStack = [];
+    var _editRedoStack = [];
+    var _editSnapTimer = null;
+    var _editLastSnapVal = '';
+    var MAX_EDIT_UNDO = 100;
 
     function syncEditScroll() {
         var box = document.getElementById('edit-body');
@@ -791,16 +822,72 @@
         gutter.scrollTop = box.scrollTop;
     }
 
-    function updateEditCursorPos() {
+    function editResetHistory(text) {
+        if (_editSnapTimer) { clearTimeout(_editSnapTimer); _editSnapTimer = null; }
+        _editUndoStack = [{ value: text, start: 0, end: 0 }];
+        _editRedoStack = [];
+        _editLastSnapVal = text;
+    }
+
+    function editPushSnapshot() {
         var box = document.getElementById('edit-body');
-        var posEl = document.getElementById('edit-cursor-pos');
-        if (!box || !posEl) return;
-        var pos = box.selectionStart || 0;
-        var before = box.value.slice(0, pos);
-        var lastNl = before.lastIndexOf('\n');
-        var line = before.split('\n').length;
-        var col = lastNl === -1 ? pos + 1 : (pos - lastNl);
-        posEl.textContent = '行 ' + line + ', 列 ' + col;
+        if (!box) return;
+        var val = box.value;
+        var top = _editUndoStack.length ? _editUndoStack[_editUndoStack.length - 1] : null;
+        if (top && top.value === val) {
+            top.start = box.selectionStart || 0;
+            top.end = box.selectionEnd || 0;
+            _editLastSnapVal = val;
+            return;
+        }
+        _editRedoStack = [];
+        _editUndoStack.push({
+            value: val,
+            start: box.selectionStart || 0,
+            end: box.selectionEnd || 0,
+        });
+        if (_editUndoStack.length > MAX_EDIT_UNDO) _editUndoStack.shift();
+        _editLastSnapVal = val;
+    }
+
+    function editFlushSnapshot() {
+        if (_editSnapTimer) { clearTimeout(_editSnapTimer); _editSnapTimer = null; }
+        var box = document.getElementById('edit-body');
+        if (box && box.value !== _editLastSnapVal) editPushSnapshot();
+    }
+
+    function editScheduleSnapshot() {
+        if (_editSnapTimer) clearTimeout(_editSnapTimer);
+        _editSnapTimer = setTimeout(function () {
+            _editSnapTimer = null;
+            editPushSnapshot();
+        }, 300);
+    }
+
+    function editApplySnapshot(snap) {
+        var box = document.getElementById('edit-body');
+        box.value = snap.value;
+        _editLastSnapVal = snap.value;
+        var s = Math.min(snap.start || 0, snap.value.length);
+        var e = Math.min(snap.end || 0, snap.value.length);
+        box.setSelectionRange(s, e);
+        updateEditView(true);
+    }
+
+    function editUndo() {
+        editFlushSnapshot();
+        if (_editUndoStack.length <= 1) return;
+        var cur = _editUndoStack.pop();
+        _editRedoStack.push(cur);
+        editApplySnapshot(_editUndoStack[_editUndoStack.length - 1]);
+    }
+
+    function editRedo() {
+        if (_editSnapTimer) { clearTimeout(_editSnapTimer); _editSnapTimer = null; }
+        if (!_editRedoStack.length) return;
+        var next = _editRedoStack.pop();
+        _editUndoStack.push(next);
+        editApplySnapshot(next);
     }
 
     function updateEditView(clearError) {
@@ -812,14 +899,19 @@
             box.value,
             { errorLine: _editErrorLine }
         );
-        var dirty = editFile !== null && box.value !== _editOriginalContent;
-        document.getElementById('edit-dirty-badge').style.display = dirty ? '' : 'none';
+        var badge = document.getElementById('edit-dirty-badge');
+        if (editFile !== null && (_editIsNew || box.value !== _editOriginalContent)) {
+            badge.textContent = _editIsNew ? '● 新建未保存' : '● 未保存';
+            badge.style.display = '';
+        } else {
+            badge.style.display = 'none';
+        }
         syncEditScroll();
-        updateEditCursorPos();
     }
 
     function openEdit(filename) {
         editFile = filename;
+        _editIsNew = false;
         _editOriginalContent = '';
         _editErrorLine = 0;
         document.getElementById('edit-title').textContent = filename;
@@ -829,6 +921,7 @@
         var box = document.getElementById('edit-body');
         box.value = '加载中...';
         box.disabled = true;
+        editResetHistory('');
         updateEditView(true);
         document.getElementById('edit-overlay').style.display = 'flex';
         fetch('/api/config/content/' + encodeURIComponent(filename))
@@ -848,6 +941,7 @@
                 box.scrollTop = 0;
                 box.scrollLeft = 0;
                 box.setSelectionRange(0, 0);
+                editResetHistory(text);
                 updateEditView(true);
                 box.focus();
             })
@@ -859,31 +953,66 @@
             });
     }
 
+    function openEditNew(filename, initialText) {
+        editFile = filename;
+        _editIsNew = true;
+        _editOriginalContent = String(initialText || '').replace(/\r\n/g, '\n');
+        _editErrorLine = 0;
+        document.getElementById('edit-title').textContent = filename;
+        document.getElementById('edit-error').style.display = 'none';
+        var box = document.getElementById('edit-body');
+        box.disabled = false;
+        box.value = _editOriginalContent;
+        box.scrollTop = 0;
+        box.scrollLeft = 0;
+        box.setSelectionRange(0, 0);
+        editResetHistory(_editOriginalContent);
+        updateEditView(true);
+        document.getElementById('edit-overlay').style.display = 'flex';
+        box.focus();
+    }
+
     async function closeEdit(force) {
         var box = document.getElementById('edit-body');
-        if (!force && editFile !== null && !box.disabled && box.value !== _editOriginalContent) {
-            var ok = await dmrConfirm('当前配置有未保存的改动，确定直接放弃并关闭吗？', {
-                title: '放弃未保存改动',
-                confirmText: '放弃并关闭',
-                cancelText: '继续编辑',
-                danger: true,
-            });
+        var needConfirm = false;
+        if (!force && editFile !== null && !box.disabled) {
+            if (_editIsNew) {
+                needConfirm = box.value.trim() !== '';
+            } else {
+                needConfirm = box.value !== _editOriginalContent;
+            }
+        }
+        if (needConfirm) {
+            var ok = await dmrConfirm(
+                _editIsNew ? '该新建配置尚未保存，确定放弃并关闭吗？' : '当前配置有未保存的改动，确定直接放弃并关闭吗？',
+                {
+                    title: _editIsNew ? '放弃新建配置' : '放弃未保存改动',
+                    confirmText: '放弃并关闭',
+                    cancelText: '继续编辑',
+                    danger: true,
+                }
+            );
             if (!ok) return;
         }
+        if (_editSnapTimer) { clearTimeout(_editSnapTimer); _editSnapTimer = null; }
         document.getElementById('edit-overlay').style.display = 'none';
         editFile = null;
+        _editIsNew = false;
         _editOriginalContent = '';
         _editErrorLine = 0;
+        _editUndoStack = [];
+        _editRedoStack = [];
     }
 
     function saveEdit() {
         if (!editFile) return;
         var fn = editFile;
+        var isNew = _editIsNew;
         var box = document.getElementById('edit-body');
         var content = box.value;
         fetch('/api/config/save/' + encodeURIComponent(fn), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content: content })
+            body: JSON.stringify({ content: content, create: isNew })
         })
             .then(function (r) { return r.json(); })
             .then(function (d) {
@@ -903,6 +1032,7 @@
                     }
                     return;
                 }
+                _editIsNew = false;
                 _editOriginalContent = content;
                 closeEdit(true);
                 refreshConfigList();
@@ -913,21 +1043,150 @@
             });
     }
 
-    // YAML 编辑器快捷键：Tab / Shift+Tab / Enter 智能缩进 / Ctrl+/ 注释 / Ctrl+S 保存
+    // ===== 新增配置弹窗 =====
+    var _configTemplates = null;
+    var _newConfigTpl = 'minimal';
+    var NEW_TPL_DESC = {
+        minimal: '仅含 enable 与直播间地址等核心字段，其余继承 global.yml / default.yml。',
+        example: '使用 configs_example/example.yml 完整任务配置模板（含全部常用选项与注释）。',
+        blank: '创建纯空白配置文件，适合自行粘贴或从头编写。',
+    };
+
+    function normalizeNewConfigFilename(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return '';
+        if (!/\.(yml|yaml)$/i.test(s)) s += '.yml';
+        return s;
+    }
+
+    function updateNewConfigHint() {
+        var raw = (document.getElementById('new-config-name').value || '').trim();
+        var fn = raw ? normalizeNewConfigFilename(raw) : '任务名.yml';
+        document.getElementById('new-config-file-hint').textContent = 'configs/' + fn;
+        document.getElementById('new-config-err').style.display = 'none';
+    }
+
+    function selectNewConfigTpl(tpl) {
+        if (tpl === 'example' && _configTemplates && !_configTemplates.has_example) return;
+        _newConfigTpl = tpl;
+        document.querySelectorAll('#new-config-tpl-group button[data-tpl]').forEach(function (btn) {
+            btn.classList.toggle('active', btn.dataset.tpl === tpl);
+        });
+        document.getElementById('new-config-tpl-desc').textContent = NEW_TPL_DESC[tpl] || '';
+    }
+
+    function applyTemplatesMeta(data) {
+        _configTemplates = data || { has_example: false, example: '', minimal: '' };
+        var exBtn = document.getElementById('tpl-btn-example');
+        if (_configTemplates.has_example) {
+            exBtn.disabled = false;
+            exBtn.title = '使用 configs_example/example.yml 作为初始内容';
+        } else {
+            exBtn.disabled = true;
+            exBtn.title = '未找到 configs_example/example.yml';
+            if (_newConfigTpl === 'example') selectNewConfigTpl('minimal');
+        }
+    }
+
+    function openNewConfigDialog() {
+        var nameInput = document.getElementById('new-config-name');
+        nameInput.value = '';
+        document.getElementById('new-config-err').style.display = 'none';
+        selectNewConfigTpl('minimal');
+        updateNewConfigHint();
+        document.getElementById('new-config-overlay').style.display = 'flex';
+        nameInput.focus();
+        if (_configTemplates === null) {
+            fetch('/api/config/templates')
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (d && d.ok) applyTemplatesMeta(d); })
+                .catch(function () {});
+        } else {
+            applyTemplatesMeta(_configTemplates);
+        }
+    }
+
+    function closeNewConfigDialog() {
+        document.getElementById('new-config-overlay').style.display = 'none';
+    }
+
+    async function submitNewConfig() {
+        var raw = (document.getElementById('new-config-name').value || '').trim();
+        var errEl = document.getElementById('new-config-err');
+        function showErr(msg) {
+            errEl.textContent = msg;
+            errEl.style.display = 'block';
+        }
+        if (!raw) { showErr('请输入配置文件名'); return; }
+        var fn = normalizeNewConfigFilename(raw);
+        if (/[<>:"/\\|?*\x00-\x1f]/.test(fn)) {
+            showErr('文件名不能包含 <>:"/\\|?* 等非法字符');
+            return;
+        }
+        var lower = fn.toLowerCase();
+        if (lower === 'global.yml' || lower === 'example.yml' || lower.indexOf('example-') === 0) {
+            showErr('该文件名受保护，请更换其他名称');
+            return;
+        }
+        var exists = (lastConfigs || []).some(function (c) {
+            return c.exists && String(c.filename || '').toLowerCase() === lower;
+        });
+        if (exists) {
+            showErr('配置文件 ' + fn + ' 已存在');
+            return;
+        }
+
+        if (_configTemplates === null) {
+            try {
+                var r = await fetch('/api/config/templates');
+                var d = await r.json();
+                if (d && d.ok) applyTemplatesMeta(d);
+            } catch (_) {}
+        }
+        var tplText = '';
+        if (_newConfigTpl === 'example') {
+            tplText = (_configTemplates && _configTemplates.example) || '';
+        } else if (_newConfigTpl === 'minimal') {
+            tplText = (_configTemplates && _configTemplates.minimal) || (
+                "# 任务配置（未填写的项自动继承 global.yml 与 default.yml）\n" +
+                "enable: true\n\n" +
+                "download_args:\n" +
+                "  url: ''        # 必填：直播间链接\n" +
+                "  output_dir: '' # 可选：留空按任务名自动生成目录\n"
+            );
+        }
+        closeNewConfigDialog();
+        openEditNew(fn, tplText);
+    }
+
+    // YAML 编辑器快捷键：Tab / Shift+Tab / Enter 智能缩进 / Ctrl+/ 注释 / Ctrl+Z 撤销 / Ctrl+Y 重做 / Ctrl+S 保存
     (function initYamlEditor() {
         var box = document.getElementById('edit-body');
-        box.addEventListener('input', function () { updateEditView(true); });
+        box.addEventListener('input', function () {
+            updateEditView(true);
+            editScheduleSnapshot();
+        });
         box.addEventListener('scroll', syncEditScroll);
-        box.addEventListener('click', updateEditCursorPos);
-        box.addEventListener('keyup', updateEditCursorPos);
         box.addEventListener('keydown', function (e) {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+            var mod = e.ctrlKey || e.metaKey;
+            if (mod && e.key.toLowerCase() === 's') {
                 e.preventDefault();
                 saveEdit();
                 return;
             }
-            if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+            if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
                 e.preventDefault();
+                editUndo();
+                return;
+            }
+            if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+                e.preventDefault();
+                editRedo();
+                return;
+            }
+            if (mod && e.key === '/') {
+                e.preventDefault();
+                editFlushSnapshot();
                 var val = box.value;
                 var start = box.selectionStart, end = box.selectionEnd;
                 var blockStart = val.lastIndexOf('\n', start - 1) + 1;
@@ -946,16 +1205,19 @@
                 var replaced = newLines.join('\n');
                 box.value = val.slice(0, blockStart) + replaced + val.slice(blockEnd);
                 box.setSelectionRange(blockStart, blockStart + replaced.length);
+                editPushSnapshot();
                 updateEditView(true);
                 return;
             }
             if (e.key === 'Tab') {
                 e.preventDefault();
+                editFlushSnapshot();
                 var val = box.value;
                 var start = box.selectionStart, end = box.selectionEnd;
                 if (start === end && !e.shiftKey) {
                     box.value = val.slice(0, start) + '  ' + val.slice(end);
                     box.setSelectionRange(start + 2, start + 2);
+                    editPushSnapshot();
                     updateEditView(true);
                     return;
                 }
@@ -983,11 +1245,13 @@
                 var newStart = Math.max(lineStart, start + firstDelta);
                 var newEnd = Math.max(newStart, end + totalDelta);
                 box.setSelectionRange(newStart, newEnd);
+                editPushSnapshot();
                 updateEditView(true);
                 return;
             }
             if (e.key === 'Enter') {
                 e.preventDefault();
+                editFlushSnapshot();
                 var val = box.value;
                 var start = box.selectionStart, end = box.selectionEnd;
                 var lineStart = val.lastIndexOf('\n', start - 1) + 1;
@@ -1001,6 +1265,7 @@
                 box.value = val.slice(0, start) + ins + val.slice(end);
                 var caret = start + ins.length;
                 box.setSelectionRange(caret, caret);
+                editPushSnapshot();
                 updateEditView(true);
             }
         });
@@ -1076,7 +1341,6 @@
             renderDefaultView();
             body.scrollTop = 0;
             syncDefaultScroll();
-            document.getElementById('default-search').focus();
             return;
         }
         gutter.innerHTML = '<div class="yaml-ln">1</div>';
@@ -1093,7 +1357,6 @@
                 renderDefaultView();
                 body.scrollTop = 0;
                 syncDefaultScroll();
-                document.getElementById('default-search').focus();
             })
             .catch(function (e) {
                 closeDefaultConfig();
@@ -1114,6 +1377,8 @@
         if ((dlg && dlg.style.display === 'flex') || (res && res.style.display === 'flex')) return;
         var def = document.getElementById('default-overlay');
         if (def && def.style.display === 'flex') { closeDefaultConfig(); return; }
+        var nco = document.getElementById('new-config-overlay');
+        if (nco && nco.style.display === 'flex') { closeNewConfigDialog(); return; }
         var helper = document.getElementById('helper-overlay');
         if (helper && helper.style.display === 'flex') { closeUploadHelper(); return; }
         var diff = document.getElementById('diff-overlay');

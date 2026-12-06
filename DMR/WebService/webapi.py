@@ -433,6 +433,36 @@ class WebApi:
                 return {'ok': False, 'message': f'读取失败: {e}'}, 500
             return {'ok': True, 'filename': 'default.yml', 'content': content}
 
+        @app.route('/api/config/templates')
+        @self.login_required
+        def config_templates_api():
+            """返回新建任务配置可选的模板内容（精简模板 + configs_example/example.yml）。"""
+            root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            example_path = os.path.join(root_dir, 'configs_example', 'example.yml')
+            example_content = ''
+            has_example = False
+            if os.path.isfile(example_path):
+                try:
+                    with open(example_path, 'r', encoding='utf-8') as f:
+                        example_content = f.read()
+                    has_example = True
+                except Exception as e:
+                    self.logger.warning(f'读取示例配置失败: {e}')
+
+            minimal_content = (
+                "# 任务配置（未填写的项自动继承 global.yml 与 default.yml）\n"
+                "enable: true\n\n"
+                "download_args:\n"
+                "  url: ''        # 必填：直播间链接\n"
+                "  output_dir: '' # 可选：留空按任务名自动生成目录\n"
+            )
+            return {
+                'ok': True,
+                'has_example': has_example,
+                'example': example_content,
+                'minimal': minimal_content,
+            }
+
         @app.route('/api/config/content/<filename>')
         @self.login_required
         def config_content_api(filename):
@@ -458,17 +488,42 @@ class WebApi:
             dmr = getattr(self.engine, 'dmr', None)
             if dmr is None:
                 return {'ok': False, 'message': '引擎未就绪'}, 503
-            fname = os.path.basename(filename)
-            if fname.startswith('example-'):
-                return {'ok': False, 'message': '示例文件不支持保存修改'}, 400
-            content = (request.get_json(silent=True) or {}).get('content', '')
+            payload = request.get_json(silent=True) or {}
+            create = bool(payload.get('create'))
+            if create:
+                if (
+                    not filename
+                    or os.path.basename(filename) != filename
+                    or re.search(r'[<>:"/\\|?*\x00-\x1f]', filename)
+                ):
+                    return {'ok': False, 'message': '文件名包含非法字符'}, 400
+                fname = filename
+                lower = fname.lower()
+                if not (lower.endswith('.yml') or lower.endswith('.yaml')):
+                    return {'ok': False, 'message': '配置文件必须以 .yml 或 .yaml 结尾'}, 400
+                if lower == 'global.yml' or lower == 'example.yml' or lower.startswith('example-'):
+                    return {'ok': False, 'message': '该文件名受保护，请更换其他名称'}, 400
+            else:
+                fname = os.path.basename(filename)
+                if fname.startswith('example-'):
+                    return {'ok': False, 'message': '示例文件不支持保存修改'}, 400
+
+            content = payload.get('content', '')
             try:
                 yaml.safe_load(content)
             except yaml.YAMLError as e:
                 return {'ok': False, 'message': f'YAML 格式错误: {e}'}, 400
-            path = _resolve_config_path(dmr, filename)
-            if not path:
-                return {'ok': False, 'message': '找不到该配置文件'}, 404
+
+            if create:
+                cfg_dir = getattr(getattr(dmr, 'config', None), 'config_dir', None) or self.config_dir
+                os.makedirs(cfg_dir, exist_ok=True)
+                path = os.path.join(cfg_dir, fname)
+                if os.path.exists(path):
+                    return {'ok': False, 'message': f'配置文件 {fname} 已存在'}, 409
+            else:
+                path = _resolve_config_path(dmr, filename)
+                if not path:
+                    return {'ok': False, 'message': '找不到该配置文件'}, 404
             try:
                 with open(path, 'w', encoding='utf-8') as f:
                     f.write(content)
