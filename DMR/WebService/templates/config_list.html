@@ -6,7 +6,6 @@
         <h2>Config</h2>
         <div class="btn-row">
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
-            <button class="btn-subtle" onclick="openDefaultConfig()" title="查看程序内置默认配置（只读参考）">默认配置</button>
             <button class="btn-primary" onclick="openNewConfigDialog()" title="新建一个任务配置文件">＋ 新增配置</button>
             <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()" title="立即热应用所有任务配置改动（全局配置需重启生效）">全部应用</button>
             <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()" title="将所有未应用的改动回退到上次已应用版本（直接改磁盘文件）">全部撤销</button>
@@ -131,7 +130,10 @@
         </div>
         <div id="edit-error" style="display:none;color:var(--danger-color);padding:7px 16px;font-size:0.8rem;white-space:pre-wrap;background:var(--surface-bg);border-top:1px solid var(--border-color);max-height:110px;overflow:auto;"></div>
         <div class="dmr-modal-foot between">
-            <span class="dmr-hint">Tab 缩进 · Shift+Tab 反缩进 · Ctrl+/ 注释 · Ctrl+Z 撤销 · Ctrl+S 保存</span>
+            <div class="btn-row" style="gap:10px;">
+                <button id="edit-delete-btn" class="btn-danger" style="display:none;" onclick="deleteCurrentConfig()" title="从磁盘删除该配置文件">删除</button>
+                <span class="dmr-hint">Tab 缩进 · Shift+Tab 反缩进 · Ctrl+/ 注释 · Ctrl+Z 撤销 · Ctrl+S 保存</span>
+            </div>
             <div class="btn-row">
                 <button class="btn-subtle" onclick="closeEdit()">取消</button>
                 <button id="edit-save-btn" class="btn-primary" onclick="saveEdit()">保存</button>
@@ -157,7 +159,7 @@
                     <button type="button" class="btn-subtle" data-tpl="blank" onclick="selectNewConfigTpl('blank')">空白文件</button>
                 </div>
             </div>
-            <div id="new-config-tpl-desc" class="dmr-hint">仅含 enable 与直播间地址等核心字段，其余继承 global.yml / default.yml。</div>
+            <div id="new-config-tpl-desc" class="dmr-hint">包含流程开关、录制源、合并与投稿等常用核心字段，注释精简。</div>
             <div id="new-config-err" style="display:none;color:var(--danger-color);font-size:0.8rem;"></div>
         </div>
         <div class="dmr-modal-foot between">
@@ -909,6 +911,11 @@
         syncEditScroll();
     }
 
+    function canDeleteConfigFile(filename) {
+        var lower = String(filename || '').toLowerCase();
+        return !!lower && lower !== 'global.yml' && lower !== 'example.yml' && lower.indexOf('example-') !== 0;
+    }
+
     function openEdit(filename) {
         editFile = filename;
         _editIsNew = false;
@@ -916,6 +923,7 @@
         _editErrorLine = 0;
         document.getElementById('edit-title').textContent = filename;
         document.getElementById('edit-dirty-badge').style.display = 'none';
+        document.getElementById('edit-delete-btn').style.display = canDeleteConfigFile(filename) ? '' : 'none';
         var errBox = document.getElementById('edit-error');
         errBox.style.display = 'none';
         var box = document.getElementById('edit-body');
@@ -959,6 +967,7 @@
         _editOriginalContent = String(initialText || '').replace(/\r\n/g, '\n');
         _editErrorLine = 0;
         document.getElementById('edit-title').textContent = filename;
+        document.getElementById('edit-delete-btn').style.display = 'none';
         document.getElementById('edit-error').style.display = 'none';
         var box = document.getElementById('edit-body');
         box.disabled = false;
@@ -1043,11 +1052,36 @@
             });
     }
 
+    async function deleteCurrentConfig() {
+        if (!editFile || _editIsNew || !canDeleteConfigFile(editFile)) return;
+        var fn = editFile;
+        var ok = await dmrConfirm(
+            '确定要从磁盘删除配置文件 ' + fn + ' 吗？\n\n删除后不可恢复；若该任务当前已启用，将标为「待应用（删除）」，应用后停止对应任务。',
+            {
+                title: '删除配置',
+                confirmText: '确认删除',
+                danger: true,
+            }
+        );
+        if (!ok) return;
+        fetch('/api/config/delete/' + encodeURIComponent(fn), { method: 'POST' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok) {
+                    dmrAlert(d.message || '删除失败', { title: '删除失败', status: 'err' });
+                    return;
+                }
+                closeEdit(true);
+                refreshConfigList();
+            })
+            .catch(function (e) { dmrAlert('请求失败: ' + e, { title: '删除失败', status: 'err' }); });
+    }
+
     // ===== 新增配置弹窗 =====
     var _configTemplates = null;
     var _newConfigTpl = 'minimal';
     var NEW_TPL_DESC = {
-        minimal: '仅含 enable 与直播间地址等核心字段，其余继承 global.yml / default.yml。',
+        minimal: '包含流程开关、录制源、合并与投稿等常用核心字段，注释精简。',
         example: '使用 configs_example/example.yml 完整任务配置模板（含全部常用选项与注释）。',
         blank: '创建纯空白配置文件，适合自行粘贴或从头编写。',
     };
@@ -1148,11 +1182,28 @@
             tplText = (_configTemplates && _configTemplates.example) || '';
         } else if (_newConfigTpl === 'minimal') {
             tplText = (_configTemplates && _configTemplates.minimal) || (
-                "# 任务配置（未填写的项自动继承 global.yml 与 default.yml）\n" +
+                "# 未填写的项自动继承 global.yml / default.yml\n" +
                 "enable: true\n\n" +
+                "common_event_args:\n" +
+                "  auto_render: true\n" +
+                "  auto_upload: false\n" +
+                "  auto_clean: true\n" +
+                "  auto_merge: true\n\n" +
+                "merge_args:\n" +
+                "  merge_type: [dm_video]\n\n" +
                 "download_args:\n" +
-                "  url: ''        # 必填：直播间链接\n" +
-                "  output_dir: '' # 可选：留空按任务名自动生成目录\n"
+                "  dltype: live\n" +
+                "  url: ''             # 必填：直播间链接\n" +
+                "  output_dir: ''      # 可选：留空按任务名生成目录\n\n" +
+                "upload_args:\n" +
+                "  dm_video:\n" +
+                "    platform: bilibili\n" +
+                "    account: ''       # 必填：Cookie 账号名\n" +
+                "    tid: 65\n" +
+                "    title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'\n" +
+                "    dynamic: '{STREAMER.NAME} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日直播回放来啦！'\n" +
+                "    tag: 直播回放\n" +
+                "    auto_append_period: daily\n"
             );
         }
         closeNewConfigDialog();

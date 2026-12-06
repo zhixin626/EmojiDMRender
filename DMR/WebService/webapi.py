@@ -450,11 +450,28 @@ class WebApi:
                     self.logger.warning(f'读取示例配置失败: {e}')
 
             minimal_content = (
-                "# 任务配置（未填写的项自动继承 global.yml 与 default.yml）\n"
+                "# 未填写的项自动继承 global.yml / default.yml\n"
                 "enable: true\n\n"
+                "common_event_args:\n"
+                "  auto_render: true\n"
+                "  auto_upload: false\n"
+                "  auto_clean: true\n"
+                "  auto_merge: true\n\n"
+                "merge_args:\n"
+                "  merge_type: [dm_video]\n\n"
                 "download_args:\n"
-                "  url: ''        # 必填：直播间链接\n"
-                "  output_dir: '' # 可选：留空按任务名自动生成目录\n"
+                "  dltype: live\n"
+                "  url: ''             # 必填：直播间链接\n"
+                "  output_dir: ''      # 可选：留空按任务名生成目录\n\n"
+                "upload_args:\n"
+                "  dm_video:\n"
+                "    platform: bilibili\n"
+                "    account: ''       # 必填：Cookie 账号名\n"
+                "    tid: 65\n"
+                "    title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'\n"
+                "    dynamic: '{STREAMER.NAME} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日直播回放来啦！'\n"
+                "    tag: 直播回放\n"
+                "    auto_append_period: daily\n"
             )
             return {
                 'ok': True,
@@ -530,6 +547,29 @@ class WebApi:
             except Exception as e:
                 return {'ok': False, 'message': f'保存失败: {e}'}, 500
             return {'ok': True, 'message': '已保存'}
+
+        @app.route('/api/config/delete/<filename>', methods=['POST'])
+        @self.login_required
+        def config_delete_api(filename):
+            """从磁盘删除任务配置文件（全局配置与示例文件受保护）。"""
+            dmr = getattr(self.engine, 'dmr', None)
+            if dmr is None:
+                return {'ok': False, 'message': '引擎未就绪'}, 503
+            fname = os.path.basename(filename)
+            lower = fname.lower()
+            if lower == 'global.yml' or lower == 'example.yml' or lower.startswith('example-'):
+                return {'ok': False, 'message': '该配置文件受保护，无法删除'}, 400
+            path = _resolve_config_path(dmr, filename)
+            global_path = getattr(getattr(dmr, 'config', None), 'global_config_path', '')
+            if path and global_path and os.path.abspath(path) == os.path.abspath(global_path):
+                return {'ok': False, 'message': '全局配置无法删除'}, 400
+            if not path or not os.path.exists(path):
+                return {'ok': False, 'message': '找不到该配置文件'}, 404
+            try:
+                os.remove(path)
+            except Exception as e:
+                return {'ok': False, 'message': f'删除失败: {e}'}, 500
+            return {'ok': True, 'message': f'已删除 {fname}'}
 
         # ---- 配置变更：提醒(红点) + 查看改动 + 手动应用 + 撤销 + 推迟（不自动热重载）----
         @app.route('/api/config/pending')
