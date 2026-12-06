@@ -7,9 +7,9 @@
 ## 一、核心特点
 
 ### 1. 平台表情包 & Unicode Emoji表情符号渲染
-告别传统字幕里表情变成 `[捂脸]` 纯文字或单色线框的尴尬：直接将平台原生彩色表情与 `Noto-3D-128.ttf` / `Segoe UI Emoji` Unicode Emoji表情符号一同高清烧录进视频。
+告别传统字幕里表情变成 `[捂脸]` 纯文字或单色线框的尴尬：直接将平台原生彩色表情与 Unicode Emoji表情符号一同高清渲染进视频。
 
-<img src="assets/crop-emoji.jpg" width="520" alt="平台彩色表情与 Unicode Emoji表情符号渲染效果">
+<img src="assets/crop-emoji.jpg" width="840" alt="传统 ASS 字幕与平台彩色表情渲染效果对比">
 
 ### 2. WebUI 表情图鉴收藏与增量更新
 内置 `/emojis` 表情图鉴页，可按平台浏览、搜索所有本地与在线同步的官方/房间/隐藏/限时表情，支持只增不删的**增量检查更新**。
