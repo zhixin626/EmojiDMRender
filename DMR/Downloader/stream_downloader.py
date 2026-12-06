@@ -97,19 +97,6 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
                  debug=False,
                  **kwargs
         ) -> None:
-        self.taskname = taskname
-        self.url = url
-        self.plat, self.rid = split_url(url)
-        self.liveapi = LiveAPI(url)
-        self.output_dir = output_dir or './' + self.taskname
-        self.output_name = output_name
-        self.send_queue = send_queue
-        self.logger = logging.getLogger(__name__)
-        self.kwargs = kwargs
-        self.debug = debug
-        self.segment = segment
-
-        # —— 视频流录制参数（stream_args）——
         stream_args = stream_args if stream_args else {}
         self.stream_args = stream_args
         self.video = stream_args.get('enable', True)
@@ -118,6 +105,18 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
         self.stop_wait_time = stream_args.get('stop_wait_time', 0)
         self.stream_option = stream_args.get('stream_option') or {}
         self.advanced_video_args = stream_args.get('advanced_args') or {}
+
+        self.taskname = taskname
+        self.url = url
+        self.plat, self.rid = split_url(url)
+        self.liveapi = LiveAPI(url, douyin_cookies=self.stream_option.get('douyin_cookies'))
+        self.output_dir = output_dir or './' + self.taskname
+        self.output_name = output_name
+        self.send_queue = send_queue
+        self.logger = logging.getLogger(__name__)
+        self.kwargs = kwargs
+        self.debug = debug
+        self.segment = segment
 
         # —— 弹幕参数（danmaku_args）整体交给 DanmakuDownloader，这里只取本类要用的几项 ——
         danmaku_args = danmaku_args if danmaku_args else {}

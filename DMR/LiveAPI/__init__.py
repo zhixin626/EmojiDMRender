@@ -7,7 +7,7 @@ logger = logging.getLogger(__name__)
 
 
 class LiveAPI():
-    def __init__(self, platform, rid=None) -> None:
+    def __init__(self, platform, rid=None, **kwargs) -> None:
         if not rid:
             self.platform, self.rid = split_url(platform)
             self.raw_url = platform
@@ -20,7 +20,7 @@ class LiveAPI():
         elif self.platform == 'bilibili':
             self.api_class = bilibili(rid=self.rid)
         elif self.platform == 'douyin':
-            self.api_class = douyin(rid=self.rid)
+            self.api_class = douyin(rid=self.rid, douyin_cookies=kwargs.get('douyin_cookies'))
         else:
             raise NotImplementedError(f'不支持的直播平台: {self.platform} ({self.raw_url})')
 

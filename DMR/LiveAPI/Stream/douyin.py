@@ -2,13 +2,16 @@ import logging
 import random
 import re
 import os
+import threading
+import time
 from typing import Optional
 import requests
 import urllib
 import json
 from .BaseAPI import BaseAPI
 from .abogus import ABogus
-from DMR.utils import random_user_agent
+from DMR.Login.cookiemgr import load_cookie_dict
+from DMR.utils import random_user_agent, cookiestr2dict
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 
@@ -25,21 +28,41 @@ class douyin_utils():
     cookies = {}
 
     _douyin_ttwid: Optional[str] = None
+    _ttwid_lock = threading.Lock()
     # DOUYIN_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/92.0.4515.159 Safari/537.36'
     CHARSET = "abcdef0123456789"
     LONG_CHATSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
 
     @staticmethod
-    def get_ttwid() -> Optional[str]:
-        if not douyin_utils._douyin_ttwid:
-            try:
-                page = requests.get("https://live.douyin.com/1-2-3-4-5-6-7-8-9-0", timeout=15, 
-                                    headers=douyin_utils.base_headers)
-                douyin_utils._douyin_ttwid = page.cookies.get("ttwid")
-            except Exception as e:
-                logger.exception(f'获取抖音ttwid失败: {e}')
-                raise e
-        return douyin_utils._douyin_ttwid
+    def get_ttwid(retries: int = 3) -> Optional[str]:
+        if douyin_utils._douyin_ttwid:
+            return douyin_utils._douyin_ttwid
+        with douyin_utils._ttwid_lock:
+            if douyin_utils._douyin_ttwid:
+                return douyin_utils._douyin_ttwid
+            req_headers = dict(douyin_utils.base_headers)
+            req_headers['Connection'] = 'close'
+            last_err = None
+            attempts = max(1, int(retries))
+            for attempt in range(1, attempts + 1):
+                try:
+                    page = requests.get(
+                        "https://live.douyin.com/1-2-3-4-5-6-7-8-9-0",
+                        timeout=15,
+                        headers=req_headers,
+                    )
+                    ttwid = page.cookies.get("ttwid")
+                    if ttwid:
+                        douyin_utils._douyin_ttwid = ttwid
+                        return ttwid
+                    last_err = RuntimeError('响应未返回 ttwid cookie')
+                except Exception as e:
+                    last_err = e
+                if attempt < attempts:
+                    logger.warning(f'获取抖音ttwid失败(第{attempt}/{attempts}次): {last_err}，即将重试')
+                    time.sleep(attempt)
+            logger.exception(f'获取抖音ttwid失败: {last_err}')
+            raise last_err
 
     @staticmethod
     def generate_ms_token() -> str:
@@ -61,8 +84,10 @@ class douyin_utils():
     @classmethod
     def get_headers(cls, extra_cookies:dict=None) -> dict:
         headers = cls.base_headers.copy()
+        extra = extra_cookies or {}
+        ttwid = extra.get('ttwid') or cls.get_ttwid()
         cookies = {
-            'ttwid': cls.get_ttwid(),
+            'ttwid': ttwid,
             '__ac_nonce': cls.generate_nonce(),
             'odin_ttid': cls.generate_odin_ttid(),
         }
@@ -73,8 +98,7 @@ class douyin_utils():
     
     @classmethod
     def build_request_url(cls, url:str, query:dict=None) -> str:
-        headers = cls.get_headers()
-        user_agent = headers.get('user-agent')
+        user_agent = cls.base_headers.get('user-agent')
         
         parsed_url = urlparse(url)
         params_to_encode = (query or parse_qs(parsed_url.query)).copy()
@@ -114,23 +138,34 @@ class douyin_utils():
 
 
 class douyin(BaseAPI):
-    def __init__(self, rid:str) -> None:
+    def __init__(self, rid:str, douyin_cookies:str=None) -> None:
         self.web_rid = rid
         self.sess = requests.Session()
-        self.headers = douyin_utils.get_headers()
-        if len(rid) == 19:
-            self.real_rid = rid
-        else:
-            try:
-                resp = self._get_response_douyin()
-                self.real_rid = resp['data'][0]['id_str']
-            except Exception:
-                raise Exception(f'解析抖音房间号{rid}错误.')
+        self._extra_cookies = self._load_extra_cookies(douyin_cookies)
+        self.headers = {}
+        self.real_rid = rid if len(rid) == 19 else ''
+
+    @staticmethod
+    def _load_extra_cookies(douyin_cookies:str=None) -> dict:
+        if not douyin_cookies or str(douyin_cookies).strip().lower() == 'none':
+            return {}
+        try:
+            if str(douyin_cookies).endswith('.json'):
+                return load_cookie_dict(douyin_cookies) or {}
+            return cookiestr2dict(douyin_cookies) or {}
+        except Exception as e:
+            logger.warning(f'解析抖音 douyin_cookies 失败({e})，将回退游客模式')
+            return {}
     
     def __del__(self):
         self.sess.close()
 
     def is_available(self) -> bool:
+        if not self.real_rid:
+            try:
+                self._get_response_douyin()
+            except Exception:
+                return False
         return len(self.real_rid) == 19
     
     def _get_response_douyin(self):
@@ -138,11 +173,16 @@ class douyin(BaseAPI):
         params = {
             'web_rid': self.web_rid,
         }
-        self.headers = douyin_utils.get_headers()
+        self.headers = douyin_utils.get_headers(extra_cookies=self._extra_cookies)
         url = douyin_utils.build_request_url(url, query=params)
         response = self.sess.get(url, headers=self.headers, timeout=5)
         response.raise_for_status()
         data = response.json()['data']
+        if not self.real_rid:
+            try:
+                self.real_rid = data['data'][0]['id_str']
+            except Exception:
+                pass
         return data
 
     def onair(self) -> bool:
