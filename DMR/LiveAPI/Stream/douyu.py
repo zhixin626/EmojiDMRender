@@ -30,6 +30,11 @@ DOUYU_LOGIN_UA = (
 
 logger = logging.getLogger(__name__)
 
+
+class _DouyuOfflineError(ValueError):
+    """房间明确返回未开播（error=-5），无需重置密钥、回退游客或重试换线。"""
+
+
 class douyu(BaseAPI):
     fake_headers = BaseAPI._default_header.copy()
     
@@ -256,9 +261,13 @@ class douyu(BaseAPI):
                 )
                 rsp.raise_for_status()
                 play_data = rsp.json()
+                if play_data.get("error") == -5:
+                    raise _DouyuOfflineError(f"房间未开播 {play_data}")
                 if play_data.get("error") != 0 or not play_data.get("data"):
                     raise ValueError(f"登录态获取播放信息错误 {play_data}")
                 return play_data["data"]
+            except _DouyuOfflineError:
+                raise
             except (requests.RequestException, ValueError):
                 # 缓存的密钥可能已被作废：换一把新密钥再试一次
                 self._login_key = {}
@@ -285,6 +294,8 @@ class douyu(BaseAPI):
         if self._logged_in:
             try:
                 return self._login_play_info(room_id, dict(req_query))
+            except _DouyuOfflineError:
+                raise
             except Exception as e:
                 logger.warning(f"{self.plugin_msg}: 登录态取流失败，改用游客方式：{e}")
         if not self.__js_runable:
@@ -324,6 +335,8 @@ class douyu(BaseAPI):
         play_data = json.loads(rsp.text)
         if not play_data:
             raise RuntimeError(f"获取播放信息失败 {rsp}")
+        if play_data.get('error') == -5:
+            raise _DouyuOfflineError(f"房间未开播 {play_data}")
         if play_data['error'] != 0 or not play_data.get('data', {}):
             raise ValueError(f"获取播放信息错误 {str(play_data)}")
         return play_data['data']
@@ -360,6 +373,8 @@ class douyu(BaseAPI):
                         req_query['cdn'] = new_cdn
                         continue
                 break
+            except _DouyuOfflineError:
+                raise
             except (RuntimeError, ValueError) as e:
                 last_error = e
                 logger.warning(f"{self.plugin_msg}: {e}")
