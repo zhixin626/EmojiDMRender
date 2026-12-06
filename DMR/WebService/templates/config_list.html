@@ -77,7 +77,7 @@
             </label>
             <label class="dmr-form-row">
                 <span class="dmr-form-label">名字</span>
-                <input id="login-account" placeholder="自己起，比如 主账号、小号">
+                <input id="login-account" placeholder="输入账号备注名">
             </label>
             <div class="dmr-hint">名字只用来区分账号，会成为文件名：.login_info/<span id="login-file-hint">b站_名字</span>.json</div>
             <div class="dmr-hint">AcFun/抖音/斗鱼：会打开一个全新的浏览器窗口，登录完成后关掉窗口即可保存。</div>
@@ -147,7 +147,7 @@
         <div class="dmr-modal-head">
             <div>默认配置参考 - <span style="color:var(--accent-text);">default.yml</span> <span class="dmr-hint">（只读）</span></div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <input id="default-search" type="text" placeholder="搜索配置项或注释（Enter 下一个）" style="width:240px;padding:5px 10px;font-family:inherit;font-size:0.84rem;border-radius:6px;" oninput="renderDefaultSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpDefaultMatch(event.shiftKey?-1:1);}">
+                <input id="default-search" type="text" placeholder="搜索配置项…" title="按 Enter 跳转下一处，Shift+Enter 跳转上一处" style="width:220px;padding:5px 10px;font-family:inherit;font-size:0.82rem;border-radius:6px;" oninput="renderDefaultSearch()" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpDefaultMatch(event.shiftKey?-1:1);}">
                 <span id="default-search-count" class="dmr-hint" style="min-width:56px;text-align:center;"></span>
             </div>
         </div>
@@ -328,7 +328,7 @@
     #helper-overlay input:focus,
     #helper-overlay select:focus {
         outline: none;
-        border-color: var(--border-strong);
+        border-color: var(--accent-border);
     }
     .helper-pane {
         padding: 12px 16px;
@@ -472,7 +472,7 @@
         <div id="helper-pane-zones" class="helper-pane">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <select id="zones-account" onchange="loadZones(true)" style="min-width:160px;"></select>
-                <input id="zones-search" placeholder="搜索分区名或 tid" style="flex:1;min-width:180px;" oninput="renderZones()">
+                <input id="zones-search" placeholder="搜索分区或 tid…" style="flex:1;min-width:180px;" oninput="renderZones()">
                 <button onclick="loadZones(true)">刷新分区</button>
             </div>
             <div id="zones-status" class="dmr-hint"></div>
@@ -482,7 +482,7 @@
         <div id="helper-pane-seasons" class="helper-pane" style="display:none;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <select id="seasons-account" onchange="loadSeasons()" style="min-width:160px;"></select>
-                <input id="seasons-search" placeholder="搜索合集名称或 ID" style="flex:1;min-width:180px;" oninput="renderSeasons()">
+                <input id="seasons-search" placeholder="搜索合集或 ID…" style="flex:1;min-width:180px;" oninput="renderSeasons()">
                 <button onclick="loadSeasons()">刷新合集</button>
             </div>
             <div id="seasons-status" class="dmr-hint"></div>
@@ -501,7 +501,7 @@
 
         <div id="helper-pane-douyu" class="helper-pane" style="display:none;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <input id="douyu-probe-room" placeholder="输入斗鱼房间号或链接" style="flex:1;min-width:180px;">
+                <input id="douyu-probe-room" placeholder="斗鱼房间号或链接" style="flex:1;min-width:180px;">
                 <button id="douyu-hot-btn" onclick="loadDouyuHotRooms()">热度榜 Top10</button>
                 <select id="douyu-probe-duration" style="width:auto;">
                     <option value="5" selected>5 秒</option>

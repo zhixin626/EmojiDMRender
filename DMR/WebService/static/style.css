@@ -216,6 +216,17 @@ input, textarea, select {
     box-sizing: border-box;
     font-family: monospace;
 }
+input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent-border);
+}
+input::placeholder, textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 0.72;
+    font-size: 0.8rem;
+    font-family: inherit;
+    font-weight: normal;
+}
 
 button {
     background-color: var(--accent-color);
@@ -626,8 +637,13 @@ h2 > span { display: inline-block; }
 .dmr-modal-foot.between { justify-content: space-between; }
 .dmr-hint {
     color: var(--text-muted);
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     line-height: 1.5;
+}
+.dmr-modal-foot .dmr-hint {
+    font-size: 0.73rem;
+    opacity: 0.82;
+    letter-spacing: 0.01em;
 }
 .dmr-form-row {
     display: flex;

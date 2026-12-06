@@ -281,13 +281,13 @@
                        '<div style="color:var(--danger-color)">错误：' + escHtml(info.error || '') + '</div>';
                 form = h.independent_render
                     ? '<div style="color:var(--text-muted)">重试成片独立保留，需要合并或上传时请手动处理。</div>'
-                    : mp4Form(tk, hid, (isDm ? '渲染' : '转码') + '好后填入 mp4 路径');
+                    : mp4Form(tk, hid, '填入成品 mp4 路径');
             } else if (stage === 'merge') {
                 const ins = (info.inputs || []).map(p => '<div>' + pathCell(p) + '</div>').join('');
                 body = '<div>合并类型：' + escHtml(info.merge_type || '') + '</div>' +
                        '<div>待合并文件：</div>' + ins +
                        '<div style="color:var(--danger-color)">错误：' + escHtml(info.error || '') + '</div>';
-                form = mp4Form(tk, hid, '合并好后填入 mp4 路径');
+                form = mp4Form(tk, hid, '填入成品 mp4 路径');
             } else if (stage === 'upload') {
                 const files = (info.files || []).map(p => '<div>' + pathCell(p) + '</div>').join('');
                 body = '<div>待上传：</div>' + files +
