@@ -527,7 +527,7 @@ class WebApi:
 
             content = payload.get('content', '')
             try:
-                yaml.safe_load(content)
+                parsed = yaml.safe_load(content)
             except yaml.YAMLError as e:
                 return {'ok': False, 'message': f'YAML 格式错误: {e}'}, 400
 
@@ -546,12 +546,21 @@ class WebApi:
                     f.write(content)
             except Exception as e:
                 return {'ok': False, 'message': f'保存失败: {e}'}, 500
+            if create and isinstance(parsed, dict) and parsed.get('enable') and hasattr(dmr, 'apply_config_change'):
+                res = dmr.apply_config_change(fname) or {}
+                if res.get('ok'):
+                    return {'ok': True, 'message': res.get('message') or f'已创建并应用 {fname}'}
+                return {
+                    'ok': True,
+                    'warning': res.get('message') or '自动应用未完成，请检查配置后手动应用',
+                    'message': f'已保存 {fname}',
+                }
             return {'ok': True, 'message': '已保存'}
 
         @app.route('/api/config/delete/<filename>', methods=['POST'])
         @self.login_required
         def config_delete_api(filename):
-            """从磁盘删除任务配置文件（全局配置与示例文件受保护）。"""
+            """从磁盘删除任务配置文件，并立即停止/移除对应运行中任务。"""
             dmr = getattr(self.engine, 'dmr', None)
             if dmr is None:
                 return {'ok': False, 'message': '引擎未就绪'}, 503
@@ -569,6 +578,16 @@ class WebApi:
                 os.remove(path)
             except Exception as e:
                 return {'ok': False, 'message': f'删除失败: {e}'}, 500
+            cfg = getattr(dmr, 'config', None)
+            loaded_files = getattr(cfg, 'loaded_task_files', None) or []
+            is_loaded = any(os.path.basename(p) == fname for p in loaded_files)
+            if is_loaded and hasattr(dmr, 'apply_config_change'):
+                res = dmr.apply_config_change(fname) or {}
+                if res.get('ok'):
+                    return {'ok': True, 'message': res.get('message') or f'已删除 {fname}'}
+            elif cfg is not None:
+                (getattr(cfg, 'deferred', None) or {}).pop(path, None)
+                (getattr(cfg, 'file_hashes', None) or {}).pop(path, None)
             return {'ok': True, 'message': f'已删除 {fname}'}
 
         # ---- 配置变更：提醒(红点) + 查看改动 + 手动应用 + 撤销 + 推迟（不自动热重载）----
@@ -664,6 +683,12 @@ class WebApi:
                 for item in CookieManager().list_cookies()
                 if item.get('platform') == 'bilibili' and item.get('filename', '').endswith('.json')
             ]
+
+        @app.route('/api/bili/accounts')
+        @self.login_required
+        def bili_accounts_api():
+            """只读返回本地已登录的 B站账号列表，不主动发起外网请求。"""
+            return {'ok': True, 'accounts': _bili_accounts()}
 
         @app.route('/api/bili/zones')
         @self.login_required

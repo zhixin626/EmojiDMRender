@@ -7,9 +7,6 @@
         <div class="btn-row">
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
             <button class="btn-primary" onclick="openNewConfigDialog()" title="新建一个任务配置文件">＋ 新增配置</button>
-            <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()" title="立即热应用所有任务配置改动（全局配置需重启生效）">全部应用</button>
-            <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()" title="将所有未应用的改动回退到上次已应用版本（直接改磁盘文件）">全部撤销</button>
-            <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()" title="保留磁盘上的改动，暂不热应用并消除红点提醒，下次重启程序时自动生效">全部重启生效</button>
         </div>
     </div>
 
@@ -498,9 +495,9 @@
 
         <div id="helper-pane-zones" class="helper-pane">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <select id="zones-account" onchange="loadZones(true)" style="min-width:160px;"></select>
+                <select id="zones-account" style="min-width:160px;"></select>
                 <input id="zones-search" placeholder="搜索分区或 tid…" style="flex:1;min-width:180px;" oninput="renderZones()">
-                <button onclick="loadZones(true)">刷新分区</button>
+                <button onclick="loadZones(true)">查询分区</button>
             </div>
             <div id="zones-status" class="dmr-hint"></div>
             <div id="zones-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:10px;"></div>
@@ -508,9 +505,9 @@
 
         <div id="helper-pane-seasons" class="helper-pane" style="display:none;">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <select id="seasons-account" onchange="loadSeasons()" style="min-width:160px;"></select>
+                <select id="seasons-account" style="min-width:160px;"></select>
                 <input id="seasons-search" placeholder="搜索合集或 ID…" style="flex:1;min-width:180px;" oninput="renderSeasons()">
-                <button onclick="loadSeasons()">刷新合集</button>
+                <button onclick="loadSeasons()">查询合集</button>
             </div>
             <div id="seasons-status" class="dmr-hint"></div>
             <div id="seasons-list" class="helper-scroll" style="display:flex;flex-direction:column;gap:6px;"></div>
@@ -1045,6 +1042,9 @@
                 _editOriginalContent = content;
                 closeEdit(true);
                 refreshConfigList();
+                if (d.warning) {
+                    dmrAlert(d.warning, { title: '配置已保存（待处理）', status: 'err' });
+                }
             })
             .catch(function (e) {
                 var errBox = document.getElementById('edit-error');
@@ -1056,7 +1056,7 @@
         if (!editFile || _editIsNew || !canDeleteConfigFile(editFile)) return;
         var fn = editFile;
         var ok = await dmrConfirm(
-            '确定要从磁盘删除配置文件 ' + fn + ' 吗？\n\n删除后不可恢复；若该任务当前已启用，将标为「待应用（删除）」，应用后停止对应任务。',
+            '确定要删除配置文件 ' + fn + ' 吗？\n\n此操作将直接删除磁盘文件，并立即停止/移除对应任务（若正在录制会被停止），删除后不可恢复。',
             {
                 title: '删除配置',
                 confirmText: '确认删除',
@@ -1447,7 +1447,7 @@
         'deferred': { text: '重启后生效',         color: 'var(--text-muted)' }
     };
 
-    var lastConfigs = [];   // 最近一次拉到的配置列表，供「全部应用」取待应用文件名
+    var lastConfigs = [];   // 最近一次拉到的配置列表，供新建配置重名校验
 
     function esc(s) {
         return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1555,14 +1555,6 @@
             } else {
                 tbody.innerHTML = configs.map(buildRow).join('');
             }
-            var pendingAll = configs.filter(function (c) {
-                return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
-            });
-            // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
-            var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
-            document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
-            document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
-            document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
         }
         if (data && data.notifications && window.updateNavBadges) updateNavBadges(data.notifications);
     }
@@ -1636,40 +1628,6 @@
         fetch('/api/config/undefer/' + encodeURIComponent(filename), { method: 'POST' })
             .then(function (r) { return r.json(); })
             .then(function () { refreshConfigList(); });
-    }
-
-    function pendingNames() {
-        return (lastConfigs || []).filter(function (c) {
-            return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
-        });
-    }
-
-    async function applyAll() {
-        if (!(await dmrConfirm('确定应用所有待应用的改动吗？', { title: '全部应用', confirmText: '全部应用' }))) return;
-        var names = pendingNames().filter(function (c) { return !c.is_global; })   // global 只能重启生效
-            .map(function (c) { return c.filename; });
-        Promise.all(names.map(function (fn) {
-            return fetch('/api/config/apply/' + encodeURIComponent(fn), { method: 'POST' });
-        })).then(function () { refreshConfigList(); });
-    }
-
-    async function revertAll() {
-        var ok = await dmrConfirm('确定撤销所有未应用的改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。', {
-            title: '全部撤销',
-            confirmText: '全部撤销',
-            danger: true,
-        });
-        if (!ok) return;
-        var names = pendingNames().map(function (c) { return c.filename; });
-        Promise.all(names.map(function (fn) {
-            return fetch('/api/config/revert/' + encodeURIComponent(fn), { method: 'POST' });
-        })).then(function () { refreshConfigList(); });
-    }
-
-    function deferAll() {
-        fetch('/api/config/defer_all', { method: 'POST' })
-            .then(function (r) { return r.json(); })
-            .then(function (d) { dmrAlert(d.message || '已设为重启生效', { title: '全部重启生效', status: 'ok' }); refreshConfigList(); });
     }
 
     // 事件委托：动态行里的按钮
@@ -1945,7 +1903,7 @@
 
     // ---- 投稿速查（B站分区 tid / 合集 season_id / 常用占位符）----
     var _helperZones = null;
-    var _helperSeasons = [];
+    var _helperSeasons = null;
     var _helperPlaceholders = [
         ['{STREAMER.NAME}', '主播名称（自动取自直播间信息）'],
         ['{STREAMER.URL}', '直播间完整链接（转载 source 推荐直接填这个）'],
@@ -2115,8 +2073,41 @@
             });
     }
 
+    function fillHelperAccountSelect(selId, accounts, preferred) {
+        var sel = document.getElementById(selId);
+        if (!sel) return;
+        var prev = preferred || sel.value || '';
+        sel.innerHTML = '';
+        (accounts || []).forEach(function (acc) {
+            var opt = document.createElement('option');
+            opt.value = acc;
+            opt.textContent = acc;
+            if (acc === prev) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function loadBiliAccounts() {
+        return fetch('/api/bili/accounts')
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                var accounts = (d && d.accounts) || [];
+                fillHelperAccountSelect('zones-account', accounts);
+                fillHelperAccountSelect('seasons-account', accounts);
+                if (!accounts.length) {
+                    if (_helperZones === null) document.getElementById('zones-status').textContent = '请先在下方 Cookie 列表登录一个 B站账号';
+                    if (_helperSeasons === null) document.getElementById('seasons-status').textContent = '请先在下方 Cookie 列表登录一个 B站账号';
+                } else {
+                    if (_helperZones === null) document.getElementById('zones-status').textContent = '选择 B站账号后点击「查询分区」';
+                    if (_helperSeasons === null) document.getElementById('seasons-status').textContent = '选择 B站账号后点击「查询合集」';
+                }
+            })
+            .catch(function () {});
+    }
+
     function openUploadHelper(tab) {
         document.getElementById('helper-overlay').style.display = 'flex';
+        loadBiliAccounts();
         switchHelperTab(tab || 'zones');
     }
 
@@ -2132,8 +2123,12 @@
             pane.style.display = active ? 'flex' : 'none';
             btn.classList.toggle('active', active);
         });
-        if (tab === 'zones' && _helperZones === null) loadZones(false);
-        if (tab === 'seasons' && !_helperSeasons.length) loadSeasons();
+        if (tab === 'zones' && _helperZones === null && !document.getElementById('zones-status').textContent) {
+            document.getElementById('zones-status').textContent = '选择 B站账号后点击「查询分区」';
+        }
+        if (tab === 'seasons' && _helperSeasons === null && !document.getElementById('seasons-status').textContent) {
+            document.getElementById('seasons-status').textContent = '选择 B站账号后点击「查询合集」';
+        }
         if (tab === 'placeholders') renderPlaceholders();
     }
 
@@ -2239,9 +2234,9 @@
                     sel.appendChild(opt);
                 });
                 if (!d.ok) {
-                    _helperSeasons = [];
+                    _helperSeasons = null;
                     st.textContent = d.message || '拉取合集失败';
-                    renderSeasons();
+                    document.getElementById('seasons-list').innerHTML = '';
                     return;
                 }
                 _helperSeasons = d.seasons || [];
@@ -2305,6 +2300,7 @@
         var wrap = document.getElementById('seasons-list');
         wrap.innerHTML = '';
         var kw = (document.getElementById('seasons-search').value || '').trim().toLowerCase();
+        if (_helperSeasons === null) return;
         var filtered = _helperSeasons.filter(function (s) {
             if (!kw) return true;
             return (String(s.title || '') + ' ' + String(s.id || '')).toLowerCase().indexOf(kw) !== -1;
