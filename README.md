@@ -32,7 +32,7 @@
 <p align="center"><img src="assets/crop-cuneiform.jpg" width="560" alt="楔形文字等生僻字符自动回退渲染"></p>
 
 ### 6. 全流程自动化与 WebUI 后台
-- **自动后处理**：下播后自动按分辨率无损合片、支持人脸睁眼抽帧（MediaPipe）或模板叠加封面、B站周期追加分 P 与自动进合集、定时移入回收站。
+- **自动后处理**：渲染与转码阶段自动统一 1080p 画布（`rescale_to_1080p`）、像素格式与音频规格，下播后直接无损合片（含少数方向自动重渲染兜底）；支持人脸睁眼抽帧（MediaPipe）或模板叠加封面、B站周期追加分 P 与自动进合集、定时移入回收站。
 
   <p align="center"><img src="assets/cover-modes.jpg" width="840" alt="三种自动封面模式：抽帧、模板渲染、渲染在抽帧之上"></p>
 
@@ -40,15 +40,19 @@
 
 ---
 
-## 二、三大渲染引擎对比与选型
+## 二、渲染与转码引擎对比与选型
+
+`render_args.engine` 支持填写单个引擎，也支持列表写法（如 `engine: [transcode, gpu_render]`）在同一主播任务下并行产出纯净版与弹幕版：
 
 | 引擎 | 平台彩色表情 | Unicode Emoji表情符号 | VIP 胶囊 / 圆角面板 | 硬件要求 | 渲染速度 | 适用场景 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`gpu_render`**<br>（默认推荐） | ✅ | ✅ | ✅ | 需 NVIDIA 显卡 | 快（8.1x） | 有 N 卡，首选 |
+| **`gpu_render`**<br>（默认推荐） | ✅ | ✅ | ✅ | 需 NVIDIA 显卡 | 快（8.1x） | 有 N 卡，弹幕版首选 |
 | **`cpu_render`** | ✅ | ✅ | ✅ | 仅需 CPU | 较慢（4.3x） | 无 N 卡，但需要彩色表情 |
 | **`ass_render`** | ❌ 退化为 `[文本]` | ❌ 退化为单色线框 | ✅ 矢量框 | 仅需 CPU | 快（8.3x） | 无 N 卡，仅需普通文字弹幕 |
+| **`transcode`** | 纯净无弹幕 | 纯净无弹幕 | 纯净无弹幕 | GPU / CPU | 极快 | 仅需纯净版，或与弹幕引擎组合双出 |
 
-> 渲染速度为 RTX 4070 Ti SUPER 上 1080p60 1 小时录像实测倍速。
+> - 渲染速度为 RTX 4070 Ti SUPER 上 1080p60 1 小时录像实测倍速。
+> - 默认采用重编码 + `rescale_to_1080p: true`，所有引擎自动统一 `yuv420p` 与 `48kHz 双声道 AAC`，避免直播流中途分辨率或参数头跳变导致合并拆段；若仅使用 `transcode` 且追求零重编码，也可在配置中将 `video_codec` / `audio_mode` 设为 `copy`。
 
 以下为同一视频、同一份弹幕在相同时间点的原始纯净画面与三大引擎渲染效果对比：
 
@@ -142,7 +146,7 @@ DMR/
 ├── Config/              # 三层配置解析、变更对比与快照回滚
 ├── Task/                # 直播调度状态机（录播 → 渲染 → 合并 → 上传 → 清理）
 ├── Downloader/          # 视频流录制（ffmpeg / streamgears）与弹幕 .jsonl 记录
-├── Render/              # 弹幕渲染（FontChain 字体回退、LayoutCompiler、贴图图集、GPU/CPU/ASS 引擎）
+├── Render/              # 渲染与转码（FontChain 字体回退、LayoutCompiler、贴图图集、GPU/CPU/ASS/Transcode 引擎）
 ├── Merger/              # 同分辨率分段无损拼接与超长切分
 ├── Uploader/            # B站 Web 接口（biliwebapi）与 AcFun 投稿
 ├── Cleaner/             # 延迟移动、删除与移入回收站

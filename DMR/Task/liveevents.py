@@ -6,7 +6,7 @@ from datetime import datetime
 import copy
 from send2trash import send2trash
 
-from DMR.Render import get_engine, DEFAULT_ENGINE, RERENDER_ENGINE, TRANSCODE_ENGINE
+from DMR.Render import get_engine, parse_render_engines, DEFAULT_ENGINE, RERENDER_ENGINE, TRANSCODE_ENGINE
 from DMR.utils.bark_notifier import bark_notify_url
 from .baseevents import BaseEvents
 from ..utils import *
@@ -142,12 +142,19 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         ret_msgs += self.reconcile(video.group_id)     # 其余（实时上传/持久化）统一交给 reconcile
         return ret_msgs
 
+    def _render_engines(self) -> tuple[str | None, str | None]:
+        render_args = self.config.get("render_args") or {}
+        return parse_render_engines(render_args.get("engine", DEFAULT_ENGINE))
+
     def _check_for_transcode(self, video):
-        """转码派发：auto_transcode 开则给原视频发转码任务（transcoded_video 标 rendering）。返回消息列表。"""
+        """转码派发：auto_render 开且 engine 含 transcode 时给原视频发转码任务（transcoded_video 标 rendering）。返回消息列表。"""
         ret_msgs = []
-        if not self.config['common_event_args'].get('auto_transcode'):
+        if not self.config['common_event_args'].get('auto_render'):
             return ret_msgs
-        transcode_args = self.config['render_args']['transcode']
+        transcode_engine, _ = self._render_engines()
+        if not transcode_engine:
+            return ret_msgs
+        transcode_args = self.config['render_args']
         if transcode_args.get('output_name'):
             filename = replace_keywords(transcode_args['output_name'], video, replace_invalid=True) + ".mp4"
         else:
@@ -161,7 +168,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             request_id=uuid(),
             data={
                 "taskname": self.name,
-                "mode": TRANSCODE_ENGINE,
+                "mode": transcode_engine,
                 "video": video,
                 "output": output,
                 "args": transcode_args,
@@ -169,20 +176,21 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         )
         slot = self.state_dict[video.group_id][-1]['transcoded_video']
         slot['status'] = 'rendering'
+        slot['source'] = video
         slot['wait'].append(transcode_msg.request_id)
         self._dispatched[transcode_msg.request_id] = transcode_msg
         ret_msgs.append(transcode_msg)
         return ret_msgs
 
     def _check_for_render(self, video):
-        """渲染派发：auto_render 开则给该段发弹幕渲染任务（dm_video 标 rendering）。返回消息列表。"""
+        """渲染派发：auto_render 开且 engine 含弹幕引擎时给该段发弹幕渲染任务（dm_video 标 rendering）。返回消息列表。"""
         ret_msgs = []
         if not self.config['common_event_args'].get('auto_render'):
             return ret_msgs
-        render_args = self.config['render_args']['overlay']
-        render_mode = render_args.get("engine", DEFAULT_ENGINE)
-        if not get_engine(render_mode).overlay:
-            raise ValueError(f"弹幕渲染不支持引擎：{render_mode}")
+        _, render_mode = self._render_engines()
+        if not render_mode:
+            return ret_msgs
+        render_args = self.config['render_args']
         if render_args.get('output_name'):
             filename = replace_keywords(render_args['output_name'], video, replace_invalid=True) + ".mp4"
         else:
@@ -322,11 +330,15 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                         send2trash(old_file.path)
                     except Exception as error:
                         self.logger.warning("少数方向旧产物删除失败：%s", error)
-                state = self.session_data.get(group_id, {})
-                state["_resolution_rerender_ids"].discard(request_id)
-                if not state["_resolution_rerender_ids"]:
-                    state["_resolution_rerender_pending"] = False
-                    state["_resolution_rerender_done"] = True
+                policy_state = (
+                    self.session_data.get(group_id, {})
+                    .get("_resolution_policy", {})
+                    .get(vtype, {})
+                )
+                policy_state.get("ids", set()).discard(request_id)
+                if not policy_state.get("ids"):
+                    policy_state["pending"] = False
+                    policy_state["done"] = True
                 return self.reconcile(group_id)
         if (
             config.get("_independent_retry")
@@ -388,15 +400,16 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         }
 
         ret_msgs = []
-        resolution_decision = self._log_resolution_policy(group_id)
-        rerender_msgs = self._dispatch_resolution_rerender(
-            group_id, resolution_decision
-        )
-        if rerender_msgs:
-            return rerender_msgs
-        resolution_state = self.session_data.get(group_id, {})
+        rerender_msgs = []
         for vt in merge_type:
-            if vt == "dm_video" and resolution_state.get("_resolution_rerender_pending"):
+            if vt in ("dm_video", "transcoded_video"):
+                decision = self._log_resolution_policy(group_id, vt)
+                rerender_msgs += self._dispatch_resolution_rerender(
+                    group_id, vt, decision
+                )
+        policy_map = (self.session_data.get(group_id) or {}).get("_resolution_policy", {})
+        for vt in merge_type:
+            if (policy_map.get(vt) or {}).get("pending"):
                 continue
             # 检查该 vt 所有分段是否都 ready/uploaded（None=未参与，跳过；其余状态=还不能合）
             entries = []
@@ -441,75 +454,94 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 })
             self._dispatched[merge_msg.request_id] = merge_msg
             ret_msgs.append(merge_msg)
-        return ret_msgs
+        return rerender_msgs + ret_msgs
 
-    def _log_resolution_policy(self, group_id):
+    @staticmethod
+    def _video_resolution_spans(video):
+        spans = getattr(video, "resolution_spans", None) or []
+        if spans:
+            return list(spans)
+        res = getattr(video, "resolution", None)
+        dur = float(getattr(video, "duration", 0) or 0)
+        if res and len(res) >= 2 and res[0] and res[1] and dur > 0:
+            return [(0.0, dur, int(res[0]), int(res[1]))]
+        return []
+
+    def _log_resolution_policy(self, group_id, vtype="dm_video"):
         """Record the session canvas decision before Merger groups segments."""
         session = self.session_data.setdefault(group_id, {})
-        if session.get("_resolution_policy_logged"):
-            return session.get("_resolution_decision")
+        policy_state = session.setdefault("_resolution_policy", {}).setdefault(vtype, {})
+        if policy_state.get("logged"):
+            return policy_state.get("decision")
+        render_args = self.config.get("render_args", {})
+        if (
+            vtype == "transcoded_video"
+            and str(render_args.get("video_codec") or "").strip().lower() == "copy"
+        ):
+            policy_state["logged"] = True
+            policy_state["decision"] = None
+            return None
         if any(
-            (state.get("dm_video") or {}).get("status") not in ("ready", "uploaded")
+            (state.get(vtype) or {}).get("status") not in ("ready", "uploaded")
             for state in self.state_dict.get(group_id, [])
-            if (state.get("dm_video") or {}).get("status") is not None
+            if (state.get(vtype) or {}).get("status") is not None
         ):
             return None
         spans = []
         offset = 0.0
         for state in self.state_dict.get(group_id, []):
-            video = (state.get("dm_video") or {}).get("file")
+            video = (state.get(vtype) or {}).get("file")
             if video is None:
                 continue
-            for start, end, width, height in getattr(video, "resolution_spans", []) or []:
+            for start, end, width, height in self._video_resolution_spans(video):
                 spans.append((offset + float(start), offset + float(end), width, height))
             offset += float(getattr(video, "duration", 0) or 0)
         if not spans:
-            session["_resolution_policy_logged"] = True
-            session["_resolution_decision"] = None
+            policy_state["logged"] = True
+            policy_state["decision"] = None
             return None
-        overlay = self.config.get("render_args", {}).get("overlay", {})
         try:
             decision = decide_session_parts(
                 spans,
                 ignore_head_seconds=float(
-                    overlay.get("resolution_ignore_head_seconds", 30)
+                    render_args.get("resolution_ignore_head_seconds", 30)
                 ),
                 min_span_seconds=float(
-                    overlay.get("resolution_min_span_seconds", 60)
+                    render_args.get("resolution_min_span_seconds", 60)
                 ),
-                minority_ratio=float(overlay.get("resolution_minority_ratio", 0.15)),
-                minority_minutes=float(overlay.get("resolution_minority_minutes", 10)),
-                forced_orientation=overlay.get("rescale_orientation", "auto"),
+                minority_ratio=float(render_args.get("resolution_minority_ratio", 0.15)),
+                minority_minutes=float(render_args.get("resolution_minority_minutes", 10)),
+                forced_orientation=render_args.get("rescale_orientation", "auto"),
             )
         except ValueError as error:
             self.logger.warning("分辨率时间线无法判定：%s", error)
-            session["_resolution_policy_logged"] = True
-            session["_resolution_decision"] = None
+            policy_state["logged"] = True
+            policy_state["decision"] = None
             return None
         self.logger.info(
-            "分辨率时间线策略: group=%s dominant=%s action=%s minority=%.1fs runs=%s",
+            "分辨率时间线策略: group=%s vtype=%s dominant=%s action=%s minority=%.1fs runs=%s",
             group_id,
+            vtype,
             decision["dominant"],
             decision["action"],
             decision["minority_seconds"],
             decision["runs"],
         )
-        session["_resolution_policy_logged"] = True
-        session["_resolution_decision"] = decision
+        policy_state["logged"] = True
+        policy_state["decision"] = decision
         return decision
 
-    def _dispatch_resolution_rerender(self, group_id, decision):
+    def _dispatch_resolution_rerender(self, group_id, vtype="dm_video", decision=None):
         """Queue minority segments through the normal Render plugin."""
         if not decision or decision.get("action") != "re_render_minority":
             return []
         session = self.session_data.setdefault(group_id, {})
-        if session.get("_resolution_rerender_failed"):
-            return []
-        if session.get("_resolution_rerender_done"):
+        policy_state = session.setdefault("_resolution_policy", {}).setdefault(vtype, {})
+        if policy_state.get("failed") or policy_state.get("done"):
             return []
         states = self.state_dict.get(group_id, [])
         for state in states:
-            slot = state.get("dm_video", {})
+            slot = state.get(vtype, {})
             if slot.get("status") is not None and slot.get("status") not in (
                 "ready",
                 "uploaded",
@@ -517,9 +549,9 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 return []
         minority = []
         for index, state in enumerate(states):
-            slot = state.get("dm_video") or {}
+            slot = state.get(vtype) or {}
             video = slot.get("file")
-            spans = getattr(video, "resolution_spans", []) if video else []
+            spans = self._video_resolution_spans(video) if video else []
             if not spans:
                 continue
             totals = {"portrait": 0.0, "landscape": 0.0}
@@ -530,21 +562,28 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             if orientation != decision["dominant"]:
                 minority.append((index, state, slot, video))
         if not minority:
-            session["_resolution_rerender_done"] = True
+            policy_state["done"] = True
             return []
-        if session.get("_resolution_rerender_started"):
+        if policy_state.get("started"):
             return []
-        gpu_mode = RERENDER_ENGINE
-        render_args = self.config["render_args"]["overlay"]
+        render_args = self.config["render_args"]
+        transcode_engine, overlay_engine = self._render_engines()
+        if vtype == "transcoded_video":
+            if str(render_args.get("video_codec") or "").strip().lower() == "copy":
+                policy_state["done"] = True
+                return []
+            rerender_mode = transcode_engine or TRANSCODE_ENGINE
+        else:
+            rerender_mode = overlay_engine or RERENDER_ENGINE
         messages = []
-        session["_resolution_rerender_started"] = True
-        session["_resolution_rerender_pending"] = True
-        session["_resolution_rerender_ids"] = set()
+        policy_state["started"] = True
+        policy_state["pending"] = True
+        policy_state["ids"] = set()
         for index, state, slot, video in minority:
             source = slot.get("source") or (state.get("raw_video") or {}).get("file")
             if source is None:
-                session["_resolution_rerender_failed"] = True
-                session["_resolution_rerender_pending"] = False
+                policy_state["failed"] = True
+                policy_state["pending"] = False
                 return []
             # Preserve the exact object used for the first render so a
             # minority rerender cannot silently switch to a different source.
@@ -562,7 +601,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 request_id=request_id,
                 data={
                     "taskname": self.name,
-                    "mode": gpu_mode,
+                    "mode": rerender_mode,
                     "video": source,
                     "output": output,
                     "args": {**args, "_resolution_rerender": True},
@@ -572,7 +611,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             slot["wait"] = [request_id]
             slot["_resolution_original_file"] = video
             slot["_resolution_rerender"] = True
-            session["_resolution_rerender_ids"].add(request_id)
+            policy_state["ids"].add(request_id)
             self._dispatched[request_id] = message
             messages.append(message)
         return messages
@@ -674,12 +713,21 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 slot["status"] = "ready"
                 slot["file"] = slot.pop("_resolution_original_file", slot.get("file"))
                 slot.pop("_resolution_rerender", None)
-                state = self.session_data.get(group_id, {})
-                state["_resolution_rerender_ids"].discard(message.request_id)
-                state["_resolution_rerender_failed"] = True
-                self.logger.warning("少数方向重渲染被停止，回退按方向分P：group=%s segment=%s", group_id, index)
-                if not state["_resolution_rerender_ids"]:
-                    state["_resolution_rerender_pending"] = False
+                policy_state = (
+                    self.session_data.get(group_id, {})
+                    .get("_resolution_policy", {})
+                    .get(vtype, {})
+                )
+                policy_state.get("ids", set()).discard(message.request_id)
+                policy_state["failed"] = True
+                self.logger.warning(
+                    "少数方向重渲染被停止，回退按方向分P：group=%s vtype=%s segment=%s",
+                    group_id,
+                    vtype,
+                    index,
+                )
+                if not policy_state.get("ids"):
+                    policy_state["pending"] = False
             affected.add(group_id)
         return [followup for gid in affected for followup in self.reconcile(gid)]
 
@@ -696,13 +744,23 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             slot["status"] = "ready"
             slot["file"] = slot.pop("_resolution_original_file", slot.get("file"))
             slot.pop("_resolution_rerender", None)
-            state = self.session_data.get(group_id, {})
-            state["_resolution_rerender_ids"].discard(message.request_id)
-            state["_resolution_rerender_failed"] = True
-            self.logger.warning("少数方向重渲染失败，回退按方向分P：group=%s segment=%s error=%s", group_id, seg_idx, message.msg)
+            policy_state = (
+                self.session_data.get(group_id, {})
+                .get("_resolution_policy", {})
+                .get(vtype, {})
+            )
+            policy_state.get("ids", set()).discard(message.request_id)
+            policy_state["failed"] = True
+            self.logger.warning(
+                "少数方向重渲染失败，回退按方向分P：group=%s vtype=%s segment=%s error=%s",
+                group_id,
+                vtype,
+                seg_idx,
+                message.msg,
+            )
             self._dispatched.pop(message.request_id, None)
-            if not state["_resolution_rerender_ids"]:
-                state["_resolution_rerender_pending"] = False
+            if not policy_state.get("ids"):
+                policy_state["pending"] = False
                 return self.reconcile(group_id)
             return []
         slot['wait'] = [r for r in slot['wait'] if r != message.request_id]

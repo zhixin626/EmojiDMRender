@@ -75,6 +75,40 @@ def get_engine(name: str) -> RenderEngine:
         raise ValueError(f'未知渲染引擎：{name}；可用：{", ".join(ENGINES)}') from None
 
 
+def parse_render_engines(engine_value) -> tuple[str | None, str | None]:
+    """Parse ``render_args.engine`` into ``(transcode_engine, overlay_engine)``."""
+    if isinstance(engine_value, str):
+        raw_names = [engine_value]
+    elif isinstance(engine_value, (list, tuple)):
+        raw_names = list(engine_value)
+    else:
+        raise ValueError(f"render_args.engine 必须为引擎名或列表，收到：{engine_value!r}")
+
+    if not raw_names:
+        raise ValueError("render_args.engine 不能为空")
+
+    names: list[str] = []
+    for item in raw_names:
+        if not isinstance(item, str):
+            raise ValueError(f"render_args.engine 元素必须为字符串，收到：{item!r}")
+        name = item.strip()
+        get_engine(name)
+        if name not in names:
+            names.append(name)
+
+    transcode_engines = [n for n in names if not get_engine(n).overlay]
+    overlay_engines = [n for n in names if get_engine(n).overlay]
+    if len(transcode_engines) > 1:
+        raise ValueError(f"不支持同时配置多个纯净转码引擎：{transcode_engines}")
+    if len(overlay_engines) > 1:
+        raise ValueError(f"不支持同时配置多个弹幕渲染引擎：{overlay_engines}")
+
+    return (
+        transcode_engines[0] if transcode_engines else None,
+        overlay_engines[0] if overlay_engines else None,
+    )
+
+
 from .engines import ass_render, cpu_render, gpu_render, transcode
 from .layout import LayoutCompiler, LayoutTrackManager
 
@@ -334,20 +368,19 @@ class Render():
             engine = get_engine(mode)
             TargetRender = engine.load()
 
-            target_args = render_args
+            layout_keys = {
+                'include_events',
+                'danmaku', 'cards',
+            }
+            target_args = {
+                key: value for key, value in render_args.items()
+                if key != 'engine' and key not in layout_keys
+            }
             render_kwargs = {}
             if engine.overlay:
                 output_dir = os.path.dirname(output)
                 if output_dir:
                     os.makedirs(output_dir, exist_ok=True)
-                layout_keys = {
-                    'include_events',
-                    'danmaku', 'cards',
-                }
-                target_args = {
-                    key: value for key, value in render_args.items()
-                    if key != 'engine' and key not in layout_keys
-                }
                 if not engine.raster:
                     for key in ('emoji_font', 'min_fps'):
                         target_args.pop(key, None)

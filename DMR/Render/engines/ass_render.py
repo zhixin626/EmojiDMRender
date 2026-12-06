@@ -402,16 +402,21 @@ class AssRender(BaseRender):
             "-c:v",
             self.vencoder,
             *self.vencoder_args,
+            "-pix_fmt",
+            "yuv420p",
             "-c:a",
             self.aencoder,
             *self.aencoder_args,
             *scale_args,
             "-video_track_timescale",
             "90000",
-            "-ar",
-            "48000",
-            output,
         ]
+        if self.aencoder == "aac":
+            if "-ar" not in self.aencoder_args:
+                ffmpeg_args.extend(["-ar", "48000"])
+            if "-ac" not in self.aencoder_args:
+                ffmpeg_args.extend(["-ac", "2"])
+        ffmpeg_args.append(output)
         tag = f"[{taskname}] " if taskname else ""
         self.logger.info("%s开始渲染：%s", tag, output)
         return self.raw_ffmpeg.call_ffmpeg(

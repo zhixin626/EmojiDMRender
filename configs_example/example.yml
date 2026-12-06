@@ -6,10 +6,8 @@ enable: false
 
 # 本任务的流程开关（省略的项会自动继承 global.yml / default.yml）
 common_event_args:
-  # 录制分段结束后自动叠加弹幕生成弹幕版视频
+  # 录制分段结束后自动执行渲染/转码（产出弹幕版或纯净版，由 render_args.engine 决定）
   auto_render: true
-  # 是否同时生成无弹幕纯净转码视频
-  auto_transcode: false
   # 确认登录好上传账号后可改为 true 自动投稿
   auto_upload: false
   # 按下方 clean_args 自动清理源分段与已上传成品
@@ -31,20 +29,20 @@ merge_args:
   is_amplify: false
   extra_gain_db: 0
 
-# 弹幕渲染局部覆盖（省略全部继承 global.yml）
+# 渲染与转码局部覆盖（省略全部继承 global.yml）
 render_args:
-  overlay:
-    danmaku:
-      # VIP 胶囊高亮名单：支持直接填用户昵称（适合抖音/斗鱼），也支持填精确 UID（改名不失效）；
-      # 值可填 ~（沿用弹幕原色或粉框）或 '#RRGGBB' 自定义边框色。
-      # 如需查抖音/斗鱼精确 UID，可在录制生成的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
-      # 示例：
-      # vip_users:
-      #   '31831236': ~          # 按 UID 匹配
-      #   '房管小明': '#FF6699'  # 按昵称匹配并指定边框色
-      vip_users: ~
-      # 按关键词包含屏蔽弹幕（纯文字匹配，不区分大小写，示例：['打卡', '代练', '[广告]']）
-      filter_keywords: ~
+  # 如需改用纯净版可写 engine: transcode；同时出纯净版与弹幕版可写 engine: [transcode, gpu_render]
+  danmaku:
+    # VIP 胶囊高亮名单：支持直接填用户昵称（适合抖音/斗鱼），也支持填精确 UID（改名不失效）；
+    # 值可填 ~（沿用弹幕原色或粉框）或 '#RRGGBB' 自定义边框色。
+    # 如需查抖音/斗鱼精确 UID，可在录制生成的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
+    # 示例：
+    # vip_users:
+    #   '31831236': ~          # 按 UID 匹配
+    #   '房管小明': '#FF6699'  # 按昵称匹配并指定边框色
+    vip_users: ~
+    # 按关键词包含屏蔽弹幕（纯文字匹配，不区分大小写，示例：['打卡', '代练', '[广告]']）
+    filter_keywords: ~
 
 # 录制源与平台参数
 download_args:

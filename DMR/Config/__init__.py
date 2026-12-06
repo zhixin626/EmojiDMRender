@@ -6,6 +6,7 @@ import logging
 import hashlib
 from copy import deepcopy
 from typing import List
+from DMR.Render import DEFAULT_ENGINE, parse_render_engines
 from DMR.utils import filename_to_taskname, merge_dict, ToolsList
 
 # __all__ = ['Config', 'new_config']
@@ -128,10 +129,16 @@ class Config():
             if _replay_config.get('download_args'):
                 replay_config['download_args'] = merge_dict(replay_config['download_args'], _replay_config['download_args'])
 
-            if common_args.get('auto_render') or common_args.get('auto_transcode'):
+            if common_args.get('auto_render'):
                 replay_config['render_args'] = deepcopy(self.global_config['render_args'])
                 if _replay_config.get('render_args'):
                     replay_config['render_args'] = merge_dict(replay_config['render_args'], _replay_config['render_args'])
+                _, overlay_engine = parse_render_engines(
+                    replay_config['render_args'].get('engine', DEFAULT_ENGINE)
+                )
+                video_codec = str(replay_config['render_args'].get('video_codec') or '').strip().lower()
+                if overlay_engine and video_codec == 'copy':
+                    raise ValueError(f'弹幕渲染引擎 {overlay_engine} 不支持 video_codec: copy')
 
             if common_args.get('auto_upload'):
                 global_upload_args = self.global_config['upload_args']
@@ -386,7 +393,7 @@ class Config():
     def get_task_config(self, taskname):
         return self.task_configs.get(taskname)
 
-    def get_render_args(self, taskname, mode="overlay"):
+    def get_render_args(self, taskname):
         """Resolve offline render settings, including a deliberately disabled task."""
         path = next(
             (
@@ -401,8 +408,8 @@ class Config():
         with open(path, encoding="utf-8") as stream:
             task = yaml.safe_load(stream) or {}
         return merge_dict(
-            self.global_config["render_args"][mode],
-            (task.get("render_args") or {}).get(mode) or {},
+            self.global_config["render_args"],
+            task.get("render_args") or {},
         )
 
     def get_task_names(self):

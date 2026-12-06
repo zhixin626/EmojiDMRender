@@ -247,8 +247,8 @@ def render_audio(
         if not container.streams.audio:
             raise RenderInputError(f"missing audio stream: {source}")
         source_stream = container.streams.audio[0]
-        rate = source_stream.codec_context.sample_rate
-        layout = source_stream.codec_context.layout.name
+        rate = 48000
+        layout = "stereo"
         resampler = av.AudioResampler(
             format=AUDIO_SAMPLE_FORMAT, layout=layout, rate=rate
         )

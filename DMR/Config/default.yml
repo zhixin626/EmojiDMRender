@@ -56,10 +56,8 @@ dmr_engine_args:
 
 # 各任务的自动化流程开关（可在 global.yml 设公共默认，再由单任务按需覆盖）
 common_event_args:
-  # 是否自动渲染弹幕版视频（使用 render_args.overlay）
+  # 是否自动执行渲染/转码（具体产出弹幕版还是纯净版，或同时产出两者，由 render_args.engine 决定）
   auto_render: false
-  # 是否自动生成无弹幕纯净转码视频（使用 render_args.transcode）
-  auto_transcode: false
   # 是否自动上传（具体上传哪些视频角色由任务内 upload_args 决定）
   auto_upload: false
   # 是否自动清理中间或已完成文件（具体规则由任务内 clean_args 决定）
@@ -172,7 +170,7 @@ download_args:
       enable: True
       # 允许落盘的事件类型白名单（推荐保持默认 [danmaku, gift, superchat, member] 不改）：
       #   - 作用：控制哪些互动事件会写入 .jsonl；如果这里删掉 gift / superchat / member，后续渲染成片时就彻底没有对应数据可渲染。
-      #           如果你明确希望成片视频里不出现礼物/SC/上舰，可以在此删除对应项，或在 render_args.overlay 里单独关闭显示。
+      #           如果你明确希望成片视频里不出现礼物/SC/上舰，可以在此删除对应项，或在 render_args 里单独关闭显示。
       #   - 三平台支持情况：
       #       B站：完整支持 danmaku / gift / superchat / member
       #       抖音：支持 danmaku / gift / superchat；不支持 member（会员/星守护等，写了也无事件）
@@ -192,198 +190,173 @@ download_args:
         # {top_ranking} 榜单展示前 N 名
         rank_top_n: 3
 
-# 渲染器默认参数（成片固定输出 mp4 格式）
+# 渲染与转码默认参数（成片固定输出 mp4 格式，所有引擎共用同一套画布与编码规范）
 render_args:
-  # 纯净转码：不读取 JSONL，也不叠加弹幕
-  transcode:
-    # 输出目录；留空（~）在原视频目录旁生成“（转码版）”目录
-    output_dir: ~
-    # 输出文件名模板；留空沿用原视频文件名并追加（转码版）
-    output_name: ~
-    # 失败后重试次数
-    retry: 3
-    # --- 【视频与音频编码参数】 ---
-    #   1) video_codec：视频压缩格式：
-    #        copy = 不拆包也不重编码，直接无损换装为 mp4（仅 transcode 支持，速度极快）
-    #        h264 = 兼容性最好的通用格式
-    #        h265 = 同画质体积更小（推荐用于需要重编码时）
-    #   2) video_bitrate：视频码率（决定清晰度与体积，如 6M、8M、15M；video_codec 为 copy 时自动忽略）
-    #   3) use_gpu_encode：是否使用 N 卡硬件编解码（true = NVENC/NVDEC；false = 纯 CPU 软编 libx264/libx265）
-    #   4) audio_mode：音频处理方式：
-    #        copy = 直接复制原音轨（transcode 推荐，无损最快）
-    #        aac  = 重新编码并按视频时间线对齐（原视频卡顿严重时可用 aac 防音画错位）
-    #   5) audio_bitrate：音频码率（推荐 320K，接近无损且体积增量极小；audio_mode 为 copy 时自动忽略）
-    video_codec: copy
-    video_bitrate: 15M
-    use_gpu_encode: true
-    audio_mode: copy
-    audio_bitrate: 320K
+  # 渲染引擎（支持填单个引擎名，或用列表同时指定 1 个纯净引擎 + 1 个弹幕引擎）：
+  #   ass_render ：纯 libass 传统文字字幕渲染，产出 dm_video（不支持彩色图片表情）
+  #   cpu_render ：CPU 合成彩色表情、Emoji 与圆角面板，产出 dm_video（无 N 卡可用，视觉与 gpu_render 一致）
+  #   gpu_render ：NVDEC 硬解 + CuPy GPU 合成 + NVENC 编码，产出 dm_video（推荐，需 N 卡）
+  #   transcode  ：纯净转码，不读取 JSONL 也不叠加弹幕，产出 transcoded_video
+  #   [transcode, gpu_render] ：同一主播并行同时产出纯净版（transcoded_video）与弹幕版（dm_video）
+  engine: ass_render
+  # 输出目录；留空（~）时自动放到“<原视频目录>（弹幕版）”或“<原视频目录>（转码后）”
+  output_dir: ~
+  # 输出文件名模板；留空沿用原视频文件名并追加（弹幕版）或（转码后）
+  output_name: ~
+  # 渲染/转码失败重试次数
+  retry: 3
+  # --- 【视频与音频编码参数】 ---
+  # 说明：为保证后续 Merger 能直接 -c copy 无损合片不花屏、不音画错位，重编码模式下四个引擎内部会自动统一
+  #       像素格式（yuv420p）、时间基（90000）以及 AAC 音频规格（48000Hz 双声道）。
+  #   1) video_codec：视频压缩格式：
+  #        h265 = 同画质体积更小，B站支持，推荐
+  #        h264 = 老设备/网页兼容性最好（AcFun 等平台兼容性佳）
+  #        copy = 不拆包也不重编码，直接无损换装为 mp4（仅当 engine 仅含 transcode 时可用；跳过缩放与规格统一，若直播流中途变参数头或分辨率会导致合片拆段）
+  #   2) video_bitrate：输出视频码率（决定清晰度与文件大小，如 6M = 每秒 6Mbps；video_codec 为 copy 时忽略）
+  #   3) use_gpu_encode：是否使用显卡硬件编解码：
+  #        true  = N 卡自动用硬解与 NVENC 编码（速度快、省 CPU）
+  #        false = 纯 CPU 软解软编（自动对应 libx264 / libx265，无显卡或兼容性排查时用）
+  #        注：gpu_render 引擎固定走 N 卡硬件，会忽略此项
+  #   4) audio_mode：音频处理方式：
+  #        aac  = 推荐，统一重编码为 48kHz 双声道 AAC 并对齐时间线，防止卡顿错位与合片拆段
+  #        copy = 直接复制原音轨（不重编码，速度快但不能修时间线偏差或采样率跳变）
+  #   5) audio_bitrate：音频码率（推荐 320K；当 audio_mode 为 copy 时自动忽略）
+  video_codec: h265
+  video_bitrate: 6M
+  use_gpu_encode: true
+  audio_mode: aac
+  audio_bitrate: 320K
 
-  # 弹幕叠加渲染：先由 LayoutCompiler 将 JSONL 编译为排版计划，再交由渲染后端合成
-  overlay:
-    # 渲染引擎：
-    #   ass_render：纯 libass 传统文字字幕渲染（不支持彩色图片表情）
-    #   cpu_render：CPU 合成彩色表情、Emoji 与圆角面板（无 N 卡可用，视觉与 gpu_render 一致）
-    #   gpu_render：NVDEC 硬解 + CuPy GPU 合成 + NVENC 编码（推荐，需 N 卡，可在 global.yml 中启用）
-    engine: ass_render
-    # 输出目录；留空（~）自动放到“<原视频目录>（弹幕版）”
-    output_dir: ~
-    # 输出文件名模板；留空沿用原视频文件名并追加（弹幕版）
-    output_name: ~
-    # 渲染失败重试次数
-    retry: 3
-    # --- 【视频与音频编码参数】 ---
-    #   1) video_codec：视频压缩格式（叠加弹幕必须重编码，不能填 copy）：
-    #        h265 = 同画质体积更小，B站支持，推荐
-    #        h264 = 老设备/网页兼容性最好
-    #   2) video_bitrate：输出视频码率（决定清晰度与文件大小，如 6M = 每秒 6Mbps，越大越清晰、文件越大；直播 1080p 推荐 6M）
-    #   3) use_gpu_encode：是否使用显卡硬件编解码：
-    #        true  = N 卡自动用硬解与 NVENC 编码（速度快、省 CPU）
-    #        false = 纯 CPU 软解软编（自动对应 libx264 / libx265，无显卡或兼容性排查时用）
-    #        注：gpu_render 引擎固定走 N 卡硬件，会忽略此项
-    #   4) audio_mode：音频处理方式：
-    #        aac  = 推荐，按视频时间线重新对齐编码，防止直播网络卡顿后音画不同步
-    #        copy = 直接复制原音轨（不重编码，速度快但不能修时间线偏差）
-    #   5) audio_bitrate：音频码率（推荐 320K）：
-    #        直播原声多为 128K~192K AAC，重编码成 aac 时调低容易二次压缩失真；
-    #        320K 是平台支持的高音质上限、听感接近无损，且每小时比 192K 仅多约 50MB，对比视频体积可忽略不计。
-    #        当 audio_mode 为 copy 时程序自动忽略此项。
-    video_codec: h265
-    video_bitrate: 6M
-    use_gpu_encode: true
-    audio_mode: aac
-    audio_bitrate: 320K
+  # --- 【横竖屏统一画布与整场合并策略（所有重编码引擎通用，含 transcode 非 copy 模式）】 ---
+  # 解决“同一场直播中途分辨率微调（如 1088x1920 ↔ 1080x1920）或横/竖屏切换”导致的合片拆段问题：
+  #   - rescale_to_1080p：将各段等比缩放并补黑边到标准 1080p 画布（1920x1080 或 1080x1920），强烈建议开启
+  #   - rescale_orientation：auto 按当前段分辨率自动判定横竖屏；landscape / portrait 强制指定方向
+  #   - 下方四个 resolution_* 参数在整场结束合片前评估时生效（transcode 的 copy 模式不参与）：
+  #       1) 忽略开播前 resolution_ignore_head_seconds 秒内的分辨率抖动，且只把连续稳定超过 resolution_min_span_seconds 秒的片段计入统计；
+  #       2) 若少数方向时长占比 < resolution_minority_ratio（0.15=15%）或总时长 < resolution_minority_minutes（10 分钟），用对应引擎把少数段补黑边重渲染成主方向后无损合为单个视频；
+  #       3) 否则不强行压扁/留大黑边，直接按横屏/竖屏自动切分为多个独立合片（多 P）
+  rescale_to_1080p: true
+  rescale_orientation: auto
+  resolution_ignore_head_seconds: 30
+  resolution_min_span_seconds: 60
+  resolution_minority_ratio: 0.15
+  resolution_minority_minutes: 10
 
-    # --- 【横竖屏统一画布与整场合并策略】 ---
-    # 配合下方 resolution_* 参数解决“同一场直播中途横/竖屏切换（例如手机开播连麦后切横屏游戏）”导致的合片问题：
-    #   - rescale_to_1080p：将各段等比缩放并补黑边到标准 1080p 画布（1920x1080 或 1080x1920），建议开启
-    #   - rescale_orientation：auto 按当前段分辨率自动判定横竖屏；landscape / portrait 强制指定方向
-    #   - 下方四个 resolution_* 参数仅 gpu_render（配合 rescale_to_1080p: true）在整场结束合片前评估时生效：
-    #       1) 忽略开播前 resolution_ignore_head_seconds 秒内的分辨率抖动，且只把连续稳定超过 resolution_min_span_seconds 秒的片段计入统计；
-    #       2) 若少数方向时长占比 < resolution_minority_ratio（0.15=15%）或总时长 < resolution_minority_minutes（10 分钟），用 GPU 把少数段补黑边重渲染成主方向后无损合为单个视频；
-    #       3) 否则不强行压扁/留大黑边，直接按横屏/竖屏自动切分为多个独立合片（多 P）
-    rescale_to_1080p: false
-    rescale_orientation: auto
-    resolution_ignore_head_seconds: 30
-    resolution_min_span_seconds: 60
-    resolution_minority_ratio: 0.15
-    resolution_minority_minutes: 10
+  # 以下参数仅适用于弹幕彩色光栅引擎 gpu_render 与 cpu_render（min_fps、emoji_font）
+  # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
+  min_fps: 30
+  # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji）：
+  #   - 填 Segoe UI Emoji 或留空（~）：自动使用系统自带 Emoji 字体（Windows 为 seguiemj.ttf，缺字或非 Windows 环境会自动回退）
+  #   - 想要更好看的彩色/3D 样式，可自行下载 NotoColorEmoji.ttf 或 Noto-3D-128.ttf 放到 fonts/ 目录后，
+  #     填 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf
+  emoji_font: Segoe UI Emoji
 
-    # 以下参数适用于 gpu_render 与 cpu_render（min_fps、emoji_font）
-    # 最低输出帧率（取源帧率的最小整数倍使其不低于此值，如 25→50；~ 跟随源帧率）
-    min_fps: 30
-    # 彩色 Emoji 字体设置（默认使用 Windows 自带 Segoe UI Emoji）：
-    #   - 填 Segoe UI Emoji 或留空（~）：自动使用系统自带 Emoji 字体（Windows 为 seguiemj.ttf，缺字或非 Windows 环境会自动回退）
-    #   - 想要更好看的彩色/3D 样式，可自行下载 NotoColorEmoji.ttf 或 Noto-3D-128.ttf 放到 fonts/ 目录后，
-    #     填 fonts/NotoColorEmoji.ttf 或 fonts/Noto-3D-128.ttf
-    emoji_font: Segoe UI Emoji
+  # ============ 1. 顶部滚动弹幕（仅弹幕引擎使用，transcode 自动忽略） ============
+  danmaku:
+    # 是否渲染普通弹幕
+    enable: true
+    # 滚动速度（画布像素/秒），240 约等于 8 秒横穿 1920px 横屏（推荐 240）
+    speed: 240
+    # 滚动弹幕区占屏幕上方垂直高度比例（0~1，推荐 0.3 表示占上方 30%）
+    vertical_ratio: 0.3
+    # 距离屏幕顶部的边距
+    margin_top: 10px
+    # 弹幕行与行之间的垂直间距
+    vertical_gap: 10px
+    # 同行前后弹幕之间的最小水平安全间距（px），过小易显得前后紧贴；推荐 40px
+    horizontal_gap: 40px
+    # 主字体名或字体文件路径，例如 Microsoft YaHei
+    font: Microsoft YaHei
+    # 字号（像素）；1080p 画布推荐 60（若视频未开启 rescale_to_1080p 且源分辨率较低可适当调小）
+    fontsize: 60
+    # 弹幕整体不透明度（0~1，推荐 0.78）
+    opacity: 0.78
+    # 描边颜色（#RRGGBB）
+    outline_color: '#000000'
+    # 描边粗细
+    outline_size: 1px
+    # VIP 胶囊高亮名单：按用户 UID（最稳，改名/特殊符号均不失效）或完整昵称精确匹配（会自动去掉隐藏字符后再比对），
+    # 值可写 ~（沿用弹幕色或默认粉框）或 '#RRGGBB'（自定义边框色）；
+    # 小技巧：想找抖音/斗鱼精确 UID，可在录制出的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
+    # 示例：
+    # vip_users:
+    #   '31831236': ~          # 按 UID 匹配
+    #   '房管小明': '#FF6699'  # 按完整昵称匹配并自定义边框色
+    vip_users: ~
+    # 按关键词包含屏蔽弹幕内容（纯文字匹配，忽略英文字母大小写），示例：['打卡', '代练', '[广告]']
+    filter_keywords: ~
+    # 按用户 UID（最稳，改名/特殊符号均不失效）或完整昵称精确屏蔽（会自动去掉隐藏字符后再比对），示例：['31831236', '机器人一号']
+    filter_users: ~
 
-    # ============ 1. 顶部滚动弹幕 ============
-    danmaku:
-      # 是否渲染普通弹幕
+  # ============ 2. 底部侧边卡片（SC / 礼物 / 上舰共用外观，仅弹幕引擎使用，transcode 自动忽略） ============
+  cards:
+    # --- 【位置与尺寸（以下 4 项：width / margin_x / margin_bottom / vertical_gap，均支持“单值”或“[左侧, 右侧]”写法）】 ---
+    #   - 填单值：左右两侧卡片共用同一尺寸/边距，例如 width: 13%
+    #   - 填 [左侧, 右侧]：分别为左侧与右侧指定不同值（支持百分比与像素混写），
+    #     例如 width: [13%, 260px]、width: [270px, 220px]、margin_x: [10px, 20px]
+    width: 13%
+    margin_x: 10px
+    margin_bottom: 10px
+    vertical_gap: 10px
+
+    # --- 【外观与金额配色表（一般保持默认即可）】 ---
+    font: Microsoft YaHei
+    fontsize: 30
+    # 卡片上半区（用户名区）与下半区（正文区）背景不透明度（0~1）
+    top_opacity: 0.7
+    bottom_opacity: 0.3
+    corner_radius: 20px
+    box_border_width: 1px
+    box_border_opacity: 0.45
+    name_border_width: 0px
+    content_border_width: 1px
+    name_color: '#666666'
+    content_color: '#FFFFFF'
+    # 按人民币金额分档配置卡片停留秒数（左闭右开 [min, max)，~ 表示无上限）
+    price_duration_ranges:
+      - {min_price_cny: 0, max_price_cny: 30, seconds: 30}
+      - {min_price_cny: 30, max_price_cny: 50, seconds: 60}
+      - {min_price_cny: 50, max_price_cny: 100, seconds: 120}
+      - {min_price_cny: 100, max_price_cny: ~, seconds: 180}
+    # 按人民币金额分档配置卡片上下背景色
+    price_color_ranges:
+      - {min_price_cny: 0, max_price_cny: 1, top_color: '#EEF6F8', bottom_color: '#607D8B'}
+      - {min_price_cny: 1, max_price_cny: 10, top_color: '#DBFFFD', bottom_color: '#3E8E95'}
+      - {min_price_cny: 10, max_price_cny: 50, top_color: '#E2F0FF', bottom_color: '#4C78C2'}
+      - {min_price_cny: 50, max_price_cny: 100, top_color: '#EDE7FF', bottom_color: '#7656B5'}
+      - {min_price_cny: 100, max_price_cny: 1000, top_color: '#FFE8F1', bottom_color: '#C65386'}
+      - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
+
+    # --- 【三类互动卡片（可自由指定 side: left / right 决定显示在左侧还是右侧）】 ---
+    superchat:
+      # 是否渲染 SC（醒目留言）
       enable: true
-      # 滚动速度（画布像素/秒），240 约等于 8 秒横穿 1920px 横屏（推荐 240）
-      speed: 240
-      # 滚动弹幕区占屏幕上方垂直高度比例（0~1，推荐 0.3 表示占上方 30%）
-      vertical_ratio: 0.3
-      # 距离屏幕顶部的边距
-      margin_top: 10px
-      # 弹幕行与行之间的垂直间距
-      vertical_gap: 10px
-      # 同行前后弹幕之间的最小水平安全间距（px），过小易显得前后紧贴；推荐 40px
-      horizontal_gap: 40px
-      # 主字体名或字体文件路径，例如 Microsoft YaHei
-      font: Microsoft YaHei
-      # 字号（像素）；1080p 画布推荐 60（若视频未开启 rescale_to_1080p 且源分辨率较低可适当调小）
-      fontsize: 60
-      # 弹幕整体不透明度（0~1，推荐 0.78）
-      opacity: 0.78
-      # 描边颜色（#RRGGBB）
-      outline_color: '#000000'
-      # 描边粗细
-      outline_size: 1px
-      # VIP 胶囊高亮名单：按用户 UID（最稳，改名/特殊符号均不失效）或完整昵称精确匹配（会自动去掉隐藏字符后再比对），
-      # 值可写 ~（沿用弹幕色或默认粉框）或 '#RRGGBB'（自定义边框色）；
-      # 小技巧：想找抖音/斗鱼精确 UID，可在录制出的 .jsonl 文件里 Ctrl+F 搜昵称看 "uid" 字段。
-      # 示例：
-      # vip_users:
-      #   '31831236': ~          # 按 UID 匹配
-      #   '房管小明': '#FF6699'  # 按完整昵称匹配并自定义边框色
-      vip_users: ~
-      # 按关键词包含屏蔽弹幕内容（纯文字匹配，忽略英文字母大小写），示例：['打卡', '代练', '[广告]']
-      filter_keywords: ~
-      # 按用户 UID（最稳，改名/特殊符号均不失效）或完整昵称精确屏蔽（会自动去掉隐藏字符后再比对），示例：['31831236', '机器人一号']
-      filter_users: ~
+      # 显示位置：left（默认左侧）或 right（可与礼物/上舰共队列）
+      side: left
+      # 低于该人民币金额的 SC 不显示（0 表示全部显示）
+      min_price_cny: 0
 
-    # ============ 2. 底部侧边卡片（SC / 礼物 / 上舰共用外观，通过各自 side 自由放左或放右） ============
-    cards:
-      # --- 【位置与尺寸（以下 4 项：width / margin_x / margin_bottom / vertical_gap，均支持“单值”或“[左侧, 右侧]”写法）】 ---
-      #   - 填单值：左右两侧卡片共用同一尺寸/边距，例如 width: 13%
-      #   - 填 [左侧, 右侧]：分别为左侧与右侧指定不同值（支持百分比与像素混写），
-      #     例如 width: [13%, 260px]、width: [270px, 220px]、margin_x: [10px, 20px]
-      width: 13%
-      margin_x: 10px
-      margin_bottom: 10px
-      vertical_gap: 10px
+    gift:
+      # 是否渲染礼物卡片
+      enable: true
+      # 显示位置：right（默认右侧）或 left
+      side: right
+      # 同用户同礼物连击合并时间窗口（秒）：间隔不超过此值会在同一卡片上累加 ×2、×3…
+      combo_window_seconds: 5
+      # 低于该人民币价值的礼物不渲染（默认 1 元，可过滤 1 毛钱小花；改为 0 则全部显示）
+      min_price_cny: 1
+      # 正文模板，可用 {gift_name} 与 {gift_count_suffix}（连击 >1 时自动为 ' xN'）
+      template: '送出 {gift_name}{gift_count_suffix}'
 
-      # --- 【外观与金额配色表（一般保持默认即可）】 ---
-      font: Microsoft YaHei
-      fontsize: 30
-      # 卡片上半区（用户名区）与下半区（正文区）背景不透明度（0~1）
-      top_opacity: 0.7
-      bottom_opacity: 0.3
-      corner_radius: 20px
-      box_border_width: 1px
-      box_border_opacity: 0.45
-      name_border_width: 0px
-      content_border_width: 1px
-      name_color: '#666666'
-      content_color: '#FFFFFF'
-      # 按人民币金额分档配置卡片停留秒数（左闭右开 [min, max)，~ 表示无上限）
-      price_duration_ranges:
-        - {min_price_cny: 0, max_price_cny: 30, seconds: 30}
-        - {min_price_cny: 30, max_price_cny: 50, seconds: 60}
-        - {min_price_cny: 50, max_price_cny: 100, seconds: 120}
-        - {min_price_cny: 100, max_price_cny: ~, seconds: 180}
-      # 按人民币金额分档配置卡片上下背景色
-      price_color_ranges:
-        - {min_price_cny: 0, max_price_cny: 1, top_color: '#EEF6F8', bottom_color: '#607D8B'}
-        - {min_price_cny: 1, max_price_cny: 10, top_color: '#DBFFFD', bottom_color: '#3E8E95'}
-        - {min_price_cny: 10, max_price_cny: 50, top_color: '#E2F0FF', bottom_color: '#4C78C2'}
-        - {min_price_cny: 50, max_price_cny: 100, top_color: '#EDE7FF', bottom_color: '#7656B5'}
-        - {min_price_cny: 100, max_price_cny: 1000, top_color: '#FFE8F1', bottom_color: '#C65386'}
-        - {min_price_cny: 1000, max_price_cny: ~, top_color: '#FFF2C7', bottom_color: '#B77A16'}
-
-      # --- 【三类互动卡片（可自由指定 side: left / right 决定显示在左侧还是右侧）】 ---
-      superchat:
-        # 是否渲染 SC（醒目留言）
-        enable: true
-        # 显示位置：left（默认左侧）或 right（可与礼物/上舰共队列）
-        side: left
-        # 低于该人民币金额的 SC 不显示（0 表示全部显示）
-        min_price_cny: 0
-
-      gift:
-        # 是否渲染礼物卡片
-        enable: true
-        # 显示位置：right（默认右侧）或 left
-        side: right
-        # 同用户同礼物连击合并时间窗口（秒）：间隔不超过此值会在同一卡片上累加 ×2、×3…
-        combo_window_seconds: 5
-        # 低于该人民币价值的礼物不渲染（默认 1 元，可过滤 1 毛钱小花；改为 0 则全部显示）
-        min_price_cny: 1
-        # 正文模板，可用 {gift_name} 与 {gift_count_suffix}（连击 >1 时自动为 ' xN'）
-        template: '送出 {gift_name}{gift_count_suffix}'
-
-      member:
-        # 是否渲染上舰/会员卡片
-        enable: true
-        # 显示位置：right（默认右侧）或 left
-        side: right
-        # 低于该人民币金额的会员事件不显示
-        min_price_cny: 0
-        # 正文模板，可用 {member_name} 与 {member_count_suffix}
-        template: '开通 {member_name}{member_count_suffix}'
+    member:
+      # 是否渲染上舰/会员卡片
+      enable: true
+      # 显示位置：right（默认右侧）或 left
+      side: right
+      # 低于该人民币金额的会员事件不显示
+      min_price_cny: 0
+      # 正文模板，可用 {member_name} 与 {member_count_suffix}
+      template: '开通 {member_name}{member_count_suffix}'
 
 # 上传器默认参数（单任务在 upload_args.<视频角色> 下指定 platform 后自动继承对应平台配置）
 upload_args:

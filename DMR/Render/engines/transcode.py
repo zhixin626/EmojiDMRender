@@ -10,16 +10,19 @@ from os.path import exists
 from ..core.base import BaseRender
 from ..core.encoding import resolve_encoding
 from ..core.ffmpeg import RawFFmpegRender
+from ..core.resolution import resolve_render_canvas
 from DMR.utils import *
 
 
 class Transcoder(BaseRender):
     def __init__(self,
-                 video_codec: str = 'copy',
-                 video_bitrate: str = None,
+                 video_codec: str = 'h265',
+                 video_bitrate: str = '6M',
                  use_gpu_encode: bool = True,
-                 audio_mode: str = 'copy',
-                 audio_bitrate: str = None,
+                 audio_mode: str = 'aac',
+                 audio_bitrate: str = '320K',
+                 rescale_to_1080p: bool = False,
+                 rescale_orientation: str = 'auto',
                  ffmpeg: str = None,
                  debug=False,
                  **kwargs
@@ -37,25 +40,52 @@ class Transcoder(BaseRender):
         self.vencoder_args = enc.vencoder_args
         self.aencoder = enc.aencoder
         self.aencoder_args = enc.aencoder_args
+        self.rescale_to_1080p = bool(rescale_to_1080p)
+        self.rescale_orientation = rescale_orientation
         self.ffmpeg = ffmpeg if ffmpeg else ToolsList.get('ffmpeg')
         self.debug = debug
 
         self.logger = logging.getLogger(__name__)
         self.raw_ffmpeg = RawFFmpegRender(debug=self.debug)
 
-    def render_helper(self, video: str, output: str, duration=None, progress_cb=None):
-        ffmpeg_args = [self.ffmpeg, '-y']
-        ffmpeg_args += self.hwaccel_args
-        
+    def render_helper(self, video: str, output: str, duration=None, progress_cb=None, canvas_resolution=None):
+        ffmpeg_args = [self.ffmpeg, '-y', *self.hwaccel_args, '-fflags', '+discardcorrupt', '-i', video]
+        if self.vencoder == 'copy':
+            if self.rescale_to_1080p:
+                self.logger.debug('video_codec=copy 跳过画布缩放对齐。')
+        else:
+            if self.rescale_to_1080p:
+                width, height = canvas_resolution or resolve_render_canvas(
+                    FFprobe.get_resolution(video),
+                    rescale_to_1080p=True,
+                    rescale_orientation=self.rescale_orientation,
+                )
+                filters = [
+                    f'scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos',
+                    f'pad={width}:{height}:-1:-1:color=black',
+                    'setsar=1',
+                ]
+                ffmpeg_args += ['-vf', ','.join(filters)]
+
         ffmpeg_args += [
-            '-fflags', '+discardcorrupt',
-            '-i', video,
             '-c:v', self.vencoder,
             *self.vencoder_args,
+        ]
+        if self.vencoder != 'copy':
+            ffmpeg_args += [
+                '-pix_fmt', 'yuv420p',
+                '-video_track_timescale', '90000',
+            ]
+        ffmpeg_args += [
             '-c:a', self.aencoder,
             *self.aencoder_args,
-            output,
         ]
+        if self.aencoder == 'aac':
+            if '-ar' not in self.aencoder_args:
+                ffmpeg_args += ['-ar', '48000']
+            if '-ac' not in self.aencoder_args:
+                ffmpeg_args += ['-ac', '2']
+        ffmpeg_args.append(output)
 
         self.logger.info(f'开始转码: {output}')
         return self.raw_ffmpeg.call_ffmpeg(ffmpeg_args, progress_cb=progress_cb, duration=duration)
@@ -68,10 +98,20 @@ class Transcoder(BaseRender):
             self.logger.warn(f'输出文件名 {output} 不合法或已存在，已更改为 {valid_output}.')
             output = valid_output
 
+        canvas_resolution = None
+        if self.vencoder != 'copy':
+            source_res = getattr(video, 'resolution', None) or FFprobe.get_resolution(video.path)
+            canvas_resolution = kwargs.get('canvas_resolution') or resolve_render_canvas(
+                source_res,
+                rescale_to_1080p=self.rescale_to_1080p,
+                rescale_orientation=self.rescale_orientation,
+            )
+
         start_time = datetime.now()
         status, info = self.render_helper(video.path, output,
                                           duration=getattr(video, 'duration', None),
-                                          progress_cb=progress_cb)
+                                          progress_cb=progress_cb,
+                                          canvas_resolution=canvas_resolution)
         if status:
             output_info:VideoInfo = copy.deepcopy(video)
             output_info.dtype = 'transcoded_video'
@@ -81,6 +121,8 @@ class Transcoder(BaseRender):
             output_info.ctime = start_time
             output_info.dm_file_id = None
             output_info.src_video_id = video.file_id
+            if canvas_resolution is not None:
+                output_info.resolution = tuple(int(v) for v in canvas_resolution)
             return status, output_info
         else:
             return status, info

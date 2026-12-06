@@ -1,12 +1,12 @@
 """渲染专用脚本（离线批量）：对文件夹里的视频和同名 JSONL/ASS 渲染或转码。
 
-引擎选择与主管线一致（见 liveevents._check_for_render）：
-  - render_args.overlay.engine 选择 ass_render / cpu_render / gpu_render；
+引擎选择与主管线一致（见 liveevents）：
+  - render_args.engine 选择 ass_render / cpu_render / gpu_render / transcode（支持列表，如 [transcode, gpu_render]）；
   - JSONL 由 LayoutCompiler 依次生成每段 RenderPlan，并维护跨段 track；
   - 同名 ASS 仍作为旧文件兼容输入；
   - --emoji / --no-emoji 可强制覆盖配置。
-  - --transcode：弹幕引擎能不烧弹幕重编码时（gpu_render / cpu_render）沿用弹幕版的编码设置，
-    输出与弹幕版同格式、可无损合并；否则使用 render_args.transcode。
+  - --transcode：若配置中包含支持无弹幕重编码的引擎（gpu_render / cpu_render），优先沿用其编码设置，
+    输出与弹幕版同格式、可无损合并的纯净版；否则使用 transcode 引擎，均读取同一份 render_args。
 
 用法：
     python render_only.py [--config configs/global.yml] [--input_dir 路径]
@@ -28,7 +28,7 @@ sys.path.append('..')
 sys.path.append('.')
 
 from DMR.Config import Config
-from DMR.Render import get_engine, DEFAULT_ENGINE, CPU_ENGINE, TRANSCODE_ENGINE
+from DMR.Render import get_engine, parse_render_engines, DEFAULT_ENGINE, CPU_ENGINE, TRANSCODE_ENGINE
 from DMR.utils import FFprobe, VideoInfo
 from DMR.utils.prompts import (
     OUTPUT_SUFFIXES,
@@ -197,10 +197,10 @@ def ask_task(config, folder: str):
     return name, f"任务「{name}」" if name else "全局配置"
 
 
-def render_args(config, task, mode):
+def render_args(config, task):
     if task:
-        return config.get_render_args(task, mode)
-    return config.global_config["render_args"][mode]
+        return config.get_render_args(task)
+    return config.global_config["render_args"]
 
 
 def confirm(tasks, source: str, label: str) -> bool:
@@ -214,23 +214,34 @@ def confirm(tasks, source: str, label: str) -> bool:
     )
 
 
-def selected_engine(options, args):
+def selected_engine(options, args, mode):
+    transcode_engine, overlay_engine = parse_render_engines(
+        options.get("engine", DEFAULT_ENGINE)
+    )
+    if mode == "transcode":
+        if args.emoji:
+            return CPU_ENGINE
+        if args.no_emoji:
+            return TRANSCODE_ENGINE
+        if overlay_engine and get_engine(overlay_engine).plain:
+            return overlay_engine
+        return transcode_engine or TRANSCODE_ENGINE
     if args.emoji:
         return CPU_ENGINE
     if args.no_emoji:
         return DEFAULT_ENGINE
-    return options["engine"]
+    if not overlay_engine:
+        raise ValueError(
+            "当前配置仅启用了 transcode 引擎，离线渲染弹幕请指定 --emoji / --no-emoji 或在配置中添加弹幕引擎"
+        )
+    return overlay_engine
 
 
 def render_settings(config, task, args, mode):
-    """(engine name, render args). Transcoding re-encodes with the danmaku
-    engine when it can, so a task's transcoded and danmaku outputs share one
-    format and merge losslessly; otherwise the transcode settings apply."""
-    overlay = render_args(config, task, "overlay")
-    name = selected_engine(overlay, args)
-    if mode != "transcode" or get_engine(name).plain:
-        return name, overlay
-    return TRANSCODE_ENGINE, render_args(config, task, "transcode")
+    """(engine name, render args)."""
+    options = render_args(config, task)
+    name = selected_engine(options, args, mode)
+    return name, options
 
 
 def sort_tasks(tasks):
@@ -384,19 +395,18 @@ def main():
                     prefix=".render_only_", dir=os.path.dirname(output)
                 )
                 render_output = join(output_work.name, os.path.basename(output))
-            target_args = options
+            layout_keys = {
+                'include_events',
+                'danmaku', 'gift', 'superchat', 'member',
+                'r2l', 'slide_left', 'slide_right', 'cards',
+            }
+            target_args = {
+                key: value for key, value in options.items()
+                if key != 'engine' and key not in layout_keys
+            }
             render_kwargs = {}
             layout_result = None
             if engine.overlay:
-                layout_keys = {
-                    'include_events',
-                    'danmaku', 'gift', 'superchat', 'member',
-                    'r2l', 'slide_left', 'slide_right',
-                }
-                target_args = {
-                    key: value for key, value in options.items()
-                    if key != 'engine' and key not in layout_keys
-                }
                 if not engine.raster:
                     for key in (
                         'emoji_pack', 'emoji_font', 'min_fps',

@@ -421,14 +421,19 @@ class CpuRender(BaseRender):
                 "-c:v",
                 vencoder,
                 *vencoder_args,
+                "-pix_fmt",
+                "yuv420p",
                 "-c:a",
                 aencoder,
                 *aencoder_args,
                 "-video_track_timescale",
                 "90000",
             ]
-            if aencoder == "aac" and "-ar" not in aencoder_args:
-                enc_cmd.extend(["-ar", "48000"])
+            if aencoder == "aac":
+                if "-ar" not in aencoder_args:
+                    enc_cmd.extend(["-ar", "48000"])
+                if "-ac" not in aencoder_args:
+                    enc_cmd.extend(["-ac", "2"])
             if truncated:
                 enc_cmd.extend(["-t", f"{max_frames / frame_rate:.6f}"])
             enc_cmd.append(str(partial))

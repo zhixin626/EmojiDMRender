@@ -16,10 +16,8 @@ dmr_engine_args:
 
 # 所有任务的默认流程开关（可在单个 <主播名>.yml 中覆盖）
 common_event_args:
-  # 录播分段结束后自动叠加弹幕生成弹幕版视频
+  # 录播分段结束后自动执行渲染/转码（产出类型由 render_args.engine 决定）
   auto_render: true
-  # 是否额外生成无弹幕纯净转码视频（通常按需在单任务中开启）
-  auto_transcode: false
   # 首次使用建议先到 WebUI 登录账号并在单任务测试后再开启自动上传
   auto_upload: false
   # 流程结束后按 clean_args 自动清理源视频/中间分段
@@ -52,36 +50,36 @@ download_args:
         types: [gift, superchat, member]
         rank_top_n: 10
 
-# 弹幕叠加渲染默认参数
+# 渲染与转码默认参数（所有引擎共用画布与编码规范）
 render_args:
-  overlay:
-    # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）；无 N 卡改用 cpu_render
-    engine: gpu_render
-    # 视频编码格式与码率：h264（兼容性最好）或 h265（同画质体积更小，推荐）
-    video_codec: h265
-    video_bitrate: 6M
-    # true = 使用 N 卡硬编/硬解（h264_nvenc / hevc_nvenc）；无 N 卡请改为 false（纯 CPU libx264 / libx265）
-    use_gpu_encode: true
-    # 音频按时间线重编码对齐（aac 320K 接近无损且防止网络卡顿造成音画不同步）
-    audio_mode: aac
-    audio_bitrate: 320K
-    # 统一等比缩放补黑边到 1080p 画布（1920x1080 或 1080x1920），强烈建议开启
-    rescale_to_1080p: true
-    # 画布方向：auto 按源视频自动判定横/竖屏；也可强制 landscape 或 portrait
-    rescale_orientation: auto
-    # 彩色 Emoji 字体（默认 Segoe UI Emoji；也可放字体到 fonts/ 后填写，如 fonts/Noto-3D-128.ttf）
-    emoji_font: Segoe UI Emoji
+  # 渲染引擎：gpu_render（N卡 GPU 彩色弹幕渲染，推荐）/ cpu_render / ass_render / transcode（纯净转码）
+  # 支持填列表同时出两版，例如 [transcode, gpu_render]
+  engine: gpu_render
+  # 视频编码格式与码率：h264（兼容性最好）或 h265（同画质体积更小，推荐）；仅单用 transcode 时也可填 copy
+  video_codec: h265
+  video_bitrate: 6M
+  # true = 使用 N 卡硬编/硬解（h264_nvenc / hevc_nvenc）；无 N 卡请改为 false（纯 CPU libx264 / libx265）
+  use_gpu_encode: true
+  # 音频统一重编码为 48kHz 双声道 AAC 并对齐时间线（推荐，防止音画错位与合片拆段）
+  audio_mode: aac
+  audio_bitrate: 320K
+  # 统一等比缩放补黑边到 1080p 画布（1920x1080 或 1080x1920），强烈建议开启
+  rescale_to_1080p: true
+  # 画布方向：auto 按源视频自动判定横/竖屏；也可强制 landscape 或 portrait
+  rescale_orientation: auto
+  # 彩色 Emoji 字体（默认 Segoe UI Emoji；也可放字体到 fonts/ 后填写，如 fonts/Noto-3D-128.ttf）
+  emoji_font: Segoe UI Emoji
 
-    # 滚动弹幕基础样式（其余样式与侧边礼物/SC 卡片直接继承 default.yml）
-    danmaku:
-      # 滚动速度（像素/秒，240 约等于 8 秒滚过 1920px 横屏）
-      speed: 240
-      # 占屏幕上方高度比例（0.3 = 上方 30% 区域）
-      vertical_ratio: 0.3
-      horizontal_gap: 40px
-      font: Microsoft YaHei
-      fontsize: 60
-      opacity: 0.78
+  # 滚动弹幕基础样式（其余样式与侧边礼物/SC 卡片直接继承 default.yml；仅弹幕引擎生效）
+  danmaku:
+    # 滚动速度（像素/秒，240 约等于 8 秒滚过 1920px 横屏）
+    speed: 240
+    # 占屏幕上方高度比例（0.3 = 上方 30% 区域）
+    vertical_ratio: 0.3
+    horizontal_gap: 40px
+    font: Microsoft YaHei
+    fontsize: 60
+    opacity: 0.78
 
 # 上传器默认参数
 upload_args:
