@@ -371,7 +371,7 @@
   <div class="card-head" style="margin-bottom:12px;">
     <div class="group-title">
       <h2><button id="btn-open-pack" class="folder-heading-link" type="button" title="点击打开表情包文件夹">表情包</button></h2>
-      <span id="pack-count" class="group-count">加载中...</span>
+      <span id="pack-count" class="group-count"></span>
     </div>
     <div class="btn-row">
       <div id="pack-filters" class="btn-row" style="display:none;">
@@ -397,7 +397,7 @@
   <div class="card-head" style="margin-bottom:12px;">
     <div class="group-title">
       <h2><button id="btn-open-emoticon" class="folder-heading-link" type="button" title="点击打开纯表情缓存文件夹">纯表情(自动缓存)</button></h2>
-      <span id="emoticon-count" class="group-count">加载中...</span>
+      <span id="emoticon-count" class="group-count"></span>
     </div>
     <div class="btn-row">
       <div id="source-filters" class="btn-row">
@@ -437,9 +437,10 @@
   (function () {
     const VALID_PLATFORMS = ['bilibili', 'douyin', 'douyu'];
     const params = new URLSearchParams(window.location.search);
+    const INITIAL_GALLERY = {{ initial_gallery | tojson }};
     const initialPlatform = VALID_PLATFORMS.includes(params.get('platform'))
       ? params.get('platform')
-      : 'bilibili';
+      : ({{ initial_platform | tojson }} || 'bilibili');
 
     let currentPlatform = initialPlatform;
     let currentPackFilter = 'all';
@@ -735,6 +736,33 @@
       return groups;
     }
 
+    function applyGalleryData(data) {
+      currentData = data;
+      renderPlatformTabs(data.platforms);
+      packNodes = mountGroup(packGrid, data.pack || [], false);
+      packSeriesGroups = mountLimitedSeries(packSeriesEl, data.pack || []);
+      emoticonNodes = mountGroup(emoticonGrid, data.emoticon || [], true);
+
+      const hasPackTags = Array.isArray(data.pack_tags) && data.pack_tags.length > 0;
+      packFiltersEl.style.display = hasPackTags ? '' : 'none';
+      if (!hasPackTags) {
+        currentPackFilter = 'all';
+        packFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.dataset.filter === 'all');
+        });
+      }
+
+      const hasEmoticons = emoticonNodes.length > 0;
+      emoticonCard.style.display = hasEmoticons ? '' : 'none';
+      if (!hasEmoticons) {
+        currentSourceFilter = 'all';
+        sourceFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
+          btn.classList.toggle('active', btn.dataset.filter === 'all');
+        });
+      }
+      updateFilterState();
+    }
+
     function loadPlatform(platform) {
       currentPlatform = platform;
       const url = new URL(window.location.href);
@@ -759,30 +787,7 @@
           if (!data || !data.ok) {
             throw new Error((data && data.message) || '加载失败');
           }
-          currentData = data;
-          renderPlatformTabs(data.platforms);
-          packNodes = mountGroup(packGrid, data.pack || [], false);
-          packSeriesGroups = mountLimitedSeries(packSeriesEl, data.pack || []);
-          emoticonNodes = mountGroup(emoticonGrid, data.emoticon || [], true);
-
-          const hasPackTags = Array.isArray(data.pack_tags) && data.pack_tags.length > 0;
-          packFiltersEl.style.display = hasPackTags ? '' : 'none';
-          if (!hasPackTags) {
-            currentPackFilter = 'all';
-            packFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
-              btn.classList.toggle('active', btn.dataset.filter === 'all');
-            });
-          }
-
-          const hasEmoticons = emoticonNodes.length > 0;
-          emoticonCard.style.display = hasEmoticons ? '' : 'none';
-          if (!hasEmoticons) {
-            currentSourceFilter = 'all';
-            sourceFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
-              btn.classList.toggle('active', btn.dataset.filter === 'all');
-            });
-          }
-          updateFilterState();
+          applyGalleryData(data);
         })
         .catch(function (err) {
           if (seq !== loadSeq) return;
@@ -1086,9 +1091,18 @@
         .then(function (r) { return r.json(); })
         .then(function (d) { if (window.updateNavBadges) updateNavBadges(d.notifications); })
         .catch(function () {});
-    }, 5000);
+    }, 5000, { immediate: false });
 
-    loadPlatform(currentPlatform);
+    if (INITIAL_GALLERY && INITIAL_GALLERY.ok) {
+      currentPlatform = INITIAL_GALLERY.platform || initialPlatform;
+      tabsEl.querySelectorAll('.platform-tab').forEach(function (btn) {
+        btn.classList.toggle('active', btn.dataset.platform === currentPlatform);
+      });
+      syncCheckBtn();
+      applyGalleryData(INITIAL_GALLERY);
+    } else {
+      loadPlatform(currentPlatform);
+    }
   })();
 </script>
 {% endblock %}

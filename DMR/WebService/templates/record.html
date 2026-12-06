@@ -9,54 +9,7 @@
 </style>
 <div class="card">
     <h2>正在录制</h2>
-    <div id="recording-tasks" class="table-scroll">
-        {% if recording_tasks %}
-        <table class="table-fixed">
-            <colgroup>
-                <col style="width:24%;">
-                <col style="width:16%;">
-                <col style="width:18%;">
-                <col style="width:22%;">
-                <col style="width:20%;">
-            </colgroup>
-            <thead>
-                <tr>
-                    <th class="col-left">任务名</th>
-                    <th class="col-center">直播间</th>
-                    <th class="col-center">状态</th>
-                    <th class="col-center">时间</th>
-                    <th class="col-actions">操作</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for task in recording_tasks %}
-                <tr>
-                    <td class="col-left">{% if task.output_dir %}<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath({{ task.output_dir | tojson }},"folder")'>{{ task.name }}</a>{% else %}{{ task.name }}{% endif %}</td>
-                    <td class="col-center"><a href="{{ task.url }}" target="_blank" class="folder-link" title="打开直播间">{{ task.platform }}</a></td>
-                    <td class="col-center"><span class="status-badge clickable status-{{ 'running' if task.status == 1 else ('replay' if task.status == 2 else ('stopping' if task.status == 3 else 'stopped')) }}" onclick="openStatusInfo('{{ task.name }}')" title="点击查看本场录制与处理详情">{{ '录制中' if task.status == 1 else ('回放中' if task.status == 2 else ('等待确认下播' if task.status == 3 else '未开播')) }}</span></td>
-                    <td class="rec-time col-center" data-task="{{ task.name }}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
-                    <td class="col-actions">
-                        <div class="btn-row">
-                        {% if task.status == 1 %}
-                        <button onclick="taskCmd('{{ task.name }}','segment')" class="btn-subtle btn-sm">分段</button>
-                        <button onclick="openOffline('{{ task.name }}')" class="btn-subtle btn-sm">下播</button>
-                        {% elif task.status == 2 %}
-                        <button onclick="taskCmd('{{ task.name }}','force_live')" class="btn-subtle btn-sm">开播</button>
-                        {% elif task.status == 3 %}
-                        <button onclick="taskCmd('{{ task.name }}','offline')" class="btn-subtle btn-sm">直接下播</button>
-                        {% else %}
-                        <button onclick="checkLiveNow(this,'{{ task.name }}')" class="btn-subtle btn-sm" title="立即检测该直播间是否已开播">检测开播</button>
-                        {% endif %}
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p>当前没有正在录制的任务。</p>
-        {% endif %}
-    </div>
+    <div id="recording-tasks" class="table-scroll"></div>
 </div>
 
 <div id="status-info-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)closeStatusInfo()">
@@ -117,11 +70,6 @@
     } catch (_) {
         sessionStorage.removeItem(TASK_TIME_VISIBILITY_KEY);
     }
-    {% for task in recording_tasks %}
-    taskInfoMap[{{ task.name | tojson }}] = { force_offline_time: {{ task.force_offline_time | tojson }} };
-    latestRecordingTaskMap[{{ task.name | tojson }}] = {{ task | tojson }};
-    {% endfor %}
-    Object.values(latestRecordingTaskMap).forEach(task => { task._clientReceivedAt = Date.now() / 1000; });
 
     function formatClock(total) {
         const h = Math.floor(total / 3600);
@@ -504,50 +452,56 @@
         return '<th class="' + (cls || 'col-left') + '"><span class="th-sort" onclick="setRecSort(\'' + key + '\')" title="点击排序">' + label + recArrow(key) + '</span></th>';
     }
 
+    function renderRecordingTasks(recordingTasks) {
+        const recordingDiv = document.getElementById('recording-tasks');
+        const list = Array.isArray(recordingTasks) ? recordingTasks : [];
+        latestRecordingTaskMap = {};
+        const nowSec = Date.now() / 1000;
+        list.forEach(task => {
+            task._clientReceivedAt = nowSec;
+            taskInfoMap[task.name] = { force_offline_time: task.force_offline_time };
+            latestRecordingTaskMap[task.name] = task;
+        });
+        if (list.length > 0) {
+            const tasks = sortRecTasks(list);
+            // 结构签名：排除每秒变化的时长，只有任务/状态/按钮/排序变了才重建整张表
+            const sig = JSON.stringify(tasks.map(t =>
+                [t.name, t.platform, t.url, t.status, t.output_dir]));
+            if (sig !== window._recSig) {
+                window._recSig = sig;
+                let html = '<table class="table-fixed"><colgroup><col style="width:24%;"><col style="width:16%;"><col style="width:18%;"><col style="width:22%;"><col style="width:20%;"></colgroup><thead><tr>' +
+                    recTh('name', '任务名', 'col-left') + recTh('platform', '直播间', 'col-center') +
+                    recTh('status', '状态', 'col-center') +
+                    '<th class="col-center">时间</th><th class="col-actions">操作</th></tr></thead><tbody>';
+                tasks.forEach(task => {
+                    const statusClass = task.status === 1 ? 'status-running' : (task.status === 2 ? 'status-replay' : (task.status === 3 ? 'status-stopping' : 'status-stopped'));
+                    const statusText = task.status === 1 ? '录制中' : (task.status === 2 ? '回放中' : (task.status === 3 ? '等待确认下播' : '未开播'));
+                    const nameHtml = task.output_dir
+                        ? `<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath(${JSON.stringify(task.output_dir)},"folder")'>${task.name}</a>`
+                        : task.name;
+                    html += `<tr>
+                        <td class="col-left">${nameHtml}</td>
+                        <td class="col-center"><a href="${task.url}" target="_blank" class="folder-link" title="打开直播间">${task.platform}</a></td>
+                        <td class="col-center"><span class="status-badge clickable ${statusClass}" onclick='openStatusInfo(${JSON.stringify(task.name)})' title="点击查看本场录制与处理详情">${statusText}</span></td>
+                        <td class="rec-time col-center" data-task="${task.name}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
+                        <td class="col-actions">${taskBtnsHTML(task.name, task.status)}</td>
+                    </tr>`;
+                });
+                html += '</tbody></table>';
+                recordingDiv.innerHTML = html;
+            }
+            updateTaskTimes();
+        } else if (window._recSig !== 'empty') {
+            window._recSig = 'empty';
+            recordingDiv.innerHTML = '<p>当前没有正在录制的任务。</p>';
+        }
+    }
+
     function refreshTasks() {
         return fetch('/api/tasks')
             .then(response => response.json())
             .then(data => {
-                const recordingDiv = document.getElementById('recording-tasks');
-                latestRecordingTaskMap = {};
-                data.recording_tasks.forEach(task => {
-                    task._clientReceivedAt = Date.now() / 1000;
-                    taskInfoMap[task.name] = { force_offline_time: task.force_offline_time };
-                    latestRecordingTaskMap[task.name] = task;
-                });
-                if (data.recording_tasks.length > 0) {
-                    const tasks = sortRecTasks(data.recording_tasks);
-                    // 结构签名：排除每秒变化的时长，只有任务/状态/按钮/排序变了才重建整张表
-                    const sig = JSON.stringify(tasks.map(t =>
-                        [t.name, t.platform, t.url, t.status, t.output_dir]));
-                    if (sig !== window._recSig) {
-                        window._recSig = sig;
-                        let html = '<table class="table-fixed"><colgroup><col style="width:24%;"><col style="width:16%;"><col style="width:18%;"><col style="width:22%;"><col style="width:20%;"></colgroup><thead><tr>' +
-                            recTh('name', '任务名', 'col-left') + recTh('platform', '直播间', 'col-center') +
-                            recTh('status', '状态', 'col-center') +
-                            '<th class="col-center">时间</th><th class="col-actions">操作</th></tr></thead><tbody>';
-                        tasks.forEach(task => {
-                            const statusClass = task.status === 1 ? 'status-running' : (task.status === 2 ? 'status-replay' : (task.status === 3 ? 'status-stopping' : 'status-stopped'));
-                            const statusText = task.status === 1 ? '录制中' : (task.status === 2 ? '回放中' : (task.status === 3 ? '等待确认下播' : '未开播'));
-                            const nameHtml = task.output_dir
-                                ? `<a href="javascript:void(0)" class="folder-link" title="点击打开录播文件夹" onclick='openPath(${JSON.stringify(task.output_dir)},"folder")'>${task.name}</a>`
-                                : task.name;
-                            html += `<tr>
-                                <td class="col-left">${nameHtml}</td>
-                                <td class="col-center"><a href="${task.url}" target="_blank" class="folder-link" title="打开直播间">${task.platform}</a></td>
-                                <td class="col-center"><span class="status-badge clickable ${statusClass}" onclick='openStatusInfo(${JSON.stringify(task.name)})' title="点击查看本场录制与处理详情">${statusText}</span></td>
-                                <td class="rec-time col-center" data-task="${task.name}" onclick="toggleTaskTime(this)" style="cursor:pointer;"></td>
-                                <td class="col-actions">${taskBtnsHTML(task.name, task.status)}</td>
-                            </tr>`;
-                        });
-                        html += '</tbody></table>';
-                        recordingDiv.innerHTML = html;
-                    }
-                    updateTaskTimes();
-                } else if (window._recSig !== 'empty') {
-                    window._recSig = 'empty';
-                    recordingDiv.innerHTML = '<p>当前没有正在录制的任务。</p>';
-                }
+                renderRecordingTasks(data.recording_tasks);
                 if (window.updateNavBadges) updateNavBadges(data.notifications);
             })
             .catch(error => console.error('Error refreshing tasks:', error));
@@ -561,7 +515,8 @@
         });
     }
 
-    startPolling(refreshTasks, 3000);
-    startPolling(updateTaskTimes, CLOCK_TICK_MS);
+    renderRecordingTasks({{ recording_tasks | tojson }});
+    startPolling(refreshTasks, 3000, { immediate: false });
+    startPolling(updateTaskTimes, CLOCK_TICK_MS, { immediate: false });
 </script>
 {% endblock %}

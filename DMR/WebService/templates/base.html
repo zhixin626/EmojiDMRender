@@ -134,11 +134,11 @@
             <nav>
                 <div class="logo"><span class="logo-full">EmojiDMRender</span><span class="logo-short">DMR</span></div>
                 <div class="nav-links">
-                    <a href="{{ url_for('record') }}">录制</a>
-                    <a href="{{ url_for('process') }}" style="position:relative;">队列<span class="nav-dot" id="dot-failed"></span></a>
-                    <a href="{{ url_for('logs_page') }}" style="position:relative;">日志<span class="nav-dot" id="dot-logs"></span></a>
-                    <a href="{{ url_for('config_list') }}" style="position:relative;">配置<span class="nav-dot" id="dot-config"></span></a>
-                    <a href="{{ url_for('emojis_page') }}">表情</a>
+                    <a href="{{ url_for('record') }}"{% if request.endpoint == 'record' %} class="nav-active"{% endif %}>录制</a>
+                    <a href="{{ url_for('process') }}" style="position:relative;"{% if request.endpoint == 'process' %} class="nav-active"{% endif %}>队列<span class="nav-dot" id="dot-failed"{% if nav_notifications and (nav_notifications.failed or 0) > 0 %} style="display:inline-block;"{% endif %}></span></a>
+                    <a href="{{ url_for('logs_page') }}" style="position:relative;"{% if request.endpoint == 'logs_page' %} class="nav-active"{% endif %}>日志<span class="nav-dot" id="dot-logs"></span></a>
+                    <a href="{{ url_for('config_list') }}" style="position:relative;"{% if request.endpoint == 'config_list' %} class="nav-active"{% endif %}>配置<span class="nav-dot" id="dot-config"{% if nav_notifications and (nav_notifications.config or 0) > 0 %} style="display:inline-block;"{% endif %}></span></a>
+                    <a href="{{ url_for('emojis_page') }}"{% if request.endpoint == 'emojis_page' %} class="nav-active"{% endif %}>表情</a>
                     <div class="power-menu" id="power-menu">
                         <button class="power-btn" id="btn-power" title="系统操作" aria-label="打开系统操作菜单" onclick="togglePowerMenu(event)">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -167,27 +167,32 @@
                     </div>
                 </div>
             </nav>
-            <span id="restart-status" role="status" aria-live="polite"></span>
+            <span id="restart-status" role="status" aria-live="polite">{% if nav_notifications and nav_notifications.restart_pending %}已设置重启{% endif %}</span>
         </header>
         <script>
         // 页面上的秒表按此间隔重算，只在显示变化时写 DOM；间隔远小于 1 秒，跳秒才不会忽快忽慢
         const CLOCK_TICK_MS = 250;
 
         // ===== 统一轮询：切到后台标签暂停，切回前台立即刷新一次并恢复轮询 =====
-        function startPolling(fn, interval) {
+        function startPolling(fn, interval, opts) {
             var timer = null, running = false;
+            var immediate = !opts || opts.immediate !== false;
             async function run() {
                 if (running) return;
                 running = true;
                 try { await fn(); } finally { running = false; }
             }
-            function start() { if (timer) return; run(); timer = setInterval(run, interval); }
+            function start(runNow) {
+                if (timer) return;
+                if (runNow) run();
+                timer = setInterval(run, interval);
+            }
             function stop()  { if (timer) { clearInterval(timer); timer = null; } }
             document.addEventListener('visibilitychange', function () {
-                if (document.hidden) stop(); else start();
+                if (document.hidden) stop(); else start(true);
             });
-            if (!document.hidden) start();
-            return { start: start, stop: stop, refresh: fn };
+            if (!document.hidden) start(immediate);
+            return { start: function () { start(true); }, stop: stop, refresh: fn };
         }
 
         // ===== 手机竖屏卡片布局：给表格每个单元格标上所在列的表头 =====
@@ -232,7 +237,7 @@
         // 记住本次进程的启动ID，轮询发现ID变了(=程序已重启完成、新进程起来了)就 reload。
         // 走 /api/instance(不需登录)，所以即使重启后登录密钥变了、旧 session 失效也能可靠检测；
         // reload 后若确实需要重新登录，浏览器会自然跳到登录页——总之不用手动 F5 了。
-        var _instanceId = null;
+        var _instanceId = {{ instance_id | tojson }};
         function checkInstance() {
             return fetch('/api/instance', { cache: 'no-store' })
                 .then(function (r) { return r.json(); })
@@ -247,7 +252,7 @@
                     }
                 });
         }
-        startPolling(checkInstance, 2000);
+        startPolling(checkInstance, 2000, { immediate: false });
 
         // ===== 电源菜单：点图标开合，点外面关闭 =====
         function togglePowerMenu(e) {
@@ -296,12 +301,19 @@
             var err = n.logs_err || 0;
             if (window.location.pathname === '/logs' && document.visibilityState === 'visible') {
                 localStorage.setItem('seen_logs_err', String(err));   // 正在看日志页 = 已读
+                localStorage.setItem('seen_logs_instance', _instanceId || '');
                 _toggleDot('dot-logs', false);
             } else {
+                var seenInst = localStorage.getItem('seen_logs_instance') || '';
                 var seen = parseInt(localStorage.getItem('seen_logs_err') || '0', 10);
+                if ((_instanceId && seenInst !== _instanceId) || err < seen) {
+                    seen = 0;
+                }
                 _toggleDot('dot-logs', err > seen);
             }
         }
+        var _initialNotifications = {{ nav_notifications | tojson }};
+        if (_initialNotifications) updateNavBadges(_initialNotifications);
 
         // 打开服务端机器的文件夹（mode=folder，复用资源管理器窗口）或文件（mode=file，默认播放器）
         function openPath(path, mode) {
@@ -364,17 +376,8 @@
             syncThemeDots();
         }
         window.setTheme = setTheme;
-        function markActiveNav() {
-            var path = window.location.pathname || '/';
-            document.querySelectorAll('.nav-links a').forEach(function (a) {
-                var href = a.getAttribute('href') || '';
-                var active = href === path || (path === '/' && href === '/record');
-                a.classList.toggle('nav-active', active);
-            });
-        }
         document.addEventListener('DOMContentLoaded', function () {
             syncThemeDots();
-            markActiveNav();
         });
         </script>
         <div class="container">

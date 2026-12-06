@@ -180,6 +180,15 @@ class WebApi:
         app.secret_key = self.secret_key
         app.logger = self.logger
 
+        @app.context_processor
+        def inject_nav_context():
+            if self.force_login and 'logged_in' not in session:
+                return {'nav_notifications': None, 'instance_id': self.instance_id}
+            return {
+                'nav_notifications': self.get_notifications(),
+                'instance_id': self.instance_id,
+            }
+
         @app.route('/login', methods=['GET', 'POST'])
         def login():
             if request.method == 'POST':
@@ -220,7 +229,8 @@ class WebApi:
         @app.route('/process')
         @self.login_required
         def process():   # 处理页：渲染/上传/清理/挂起 等录制后的处理队列
-            return render_template('process.html', **self.get_tasks_data())
+            data = self.get_tasks_data()
+            return render_template('process.html', initial_tasks_data=data, **data)
 
         @app.route('/api/tasks')
         @self.login_required
@@ -295,7 +305,7 @@ class WebApi:
         @app.route('/logs')
         @self.login_required
         def logs_page():
-            return render_template('logs.html')
+            return render_template('logs.html', initial_log_lines=get_console_history(0, 1000))
 
         @app.route('/api/console/stream')
         @self.login_required
@@ -372,24 +382,20 @@ class WebApi:
         @app.route('/config')
         @self.login_required
         def config_list():
-            # 页面内容由前端轮询 /api/config/list 实时构建
             if not os.path.exists(self.config_dir):
                 os.makedirs(self.config_dir)
-            return render_template('config_list.html')
+            return render_template(
+                'config_list.html',
+                initial_configs=self._get_configs_list(),
+                initial_cookies=self._get_cookies_list(),
+            )
 
         @app.route('/api/config/list')
         @self.login_required
         def config_list_api():
             """配置文件实时状态：直接照 Config.get_all_states() 渲染（global + 各任务的启用/变更状态）。
             Config 是唯一权威，这里只转发，不再自己扫目录。"""
-            dmr = getattr(self.engine, 'dmr', None)
-            configs = []
-            if dmr is not None:
-                try:
-                    configs = dmr.config.get_all_states()
-                except Exception as e:
-                    self.logger.debug(f'读取配置状态失败: {e}')
-            return {'configs': configs, 'notifications': self.get_notifications()}
+            return {'configs': self._get_configs_list(), 'notifications': self.get_notifications()}
 
         @app.route('/api/config/toggle/<filename>', methods=['POST'])
         @self.login_required
@@ -519,7 +525,7 @@ class WebApi:
         @app.route('/api/cookies/list')
         @self.login_required
         def cookies_list_api():
-            return {'cookies': CookieManager().list_cookies()}
+            return {'cookies': self._get_cookies_list()}
 
         @app.route('/api/cookies/renew/<filename>', methods=['POST'])
         @self.login_required
@@ -924,18 +930,10 @@ class WebApi:
                 'emoticon': emoticon_items,
             }
 
-        @app.route('/emojis')
-        @self.login_required
-        def emojis_page():
-            return render_template('emojis.html')
-
-        @app.route('/api/emoji/gallery')
-        @self.login_required
-        def emoji_gallery_api():
-            platform = (request.args.get('platform') or 'bilibili').strip()
+        def _build_emoji_gallery(platform: str):
             target = EMOJI_PLATFORM_MAP.get(platform)
             if not target:
-                return {'ok': False, 'message': f'未知平台: {platform}'}, 400
+                return None
             platforms_summary = []
             current = None
             for p in EMOJI_PLATFORMS:
@@ -960,6 +958,27 @@ class WebApi:
                 'pack': current['pack'],
                 'emoticon': current['emoticon'],
             }
+
+        @app.route('/emojis')
+        @self.login_required
+        def emojis_page():
+            platform = (request.args.get('platform') or 'bilibili').strip()
+            if platform not in EMOJI_PLATFORM_MAP:
+                platform = 'bilibili'
+            return render_template(
+                'emojis.html',
+                initial_platform=platform,
+                initial_gallery=_build_emoji_gallery(platform),
+            )
+
+        @app.route('/api/emoji/gallery')
+        @self.login_required
+        def emoji_gallery_api():
+            platform = (request.args.get('platform') or 'bilibili').strip()
+            gallery = _build_emoji_gallery(platform)
+            if not gallery:
+                return {'ok': False, 'message': f'未知平台: {platform}'}, 400
+            return gallery
 
         @app.route('/api/emoji/image/<platform>/<group>/<filename>')
         @self.login_required
@@ -1441,6 +1460,19 @@ class WebApi:
             subprocess.Popen(['explorer.exe', norm])
         else:
             os.startfile(norm)
+
+    def _get_configs_list(self):
+        dmr = getattr(self.engine, 'dmr', None)
+        if dmr is None:
+            return []
+        try:
+            return dmr.config.get_all_states()
+        except Exception as e:
+            self.logger.debug(f'读取配置状态失败: {e}')
+            return []
+
+    def _get_cookies_list(self):
+        return CookieManager().list_cookies()
 
     def get_notifications(self):
         """导航红点汇总：搭便车塞进各页面已有的轮询响应，不新增请求。

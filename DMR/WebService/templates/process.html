@@ -220,18 +220,21 @@
         if (el) el.innerHTML = builder(val);
     }
 
+    function applyTasksData(data) {
+        if (!data) return;
+        setSection('render-queue', 'render', data.render_queue, renderQueueHtml);
+        setSection('merge-queue',  'merge',  data.merge_queue,  mergeQueueHtml);
+        setSection('upload-queue', 'upload', data.upload_queue, uploadQueueHtml);
+        setSection('clean-queue',  'clean',  data.clean_queue,  cleanQueueHtml);
+        setSection('held-tasks',   'held',   data.held_tasks,   heldHtml);
+        updateRemainingTimes();
+        if (data.notifications && window.updateNavBadges) updateNavBadges(data.notifications);
+    }
+
     function refreshTasks() {
         return fetch('/api/tasks')
             .then(response => response.json())
-            .then(data => {
-                setSection('render-queue', 'render', data.render_queue, renderQueueHtml);
-                setSection('merge-queue',  'merge',  data.merge_queue,  mergeQueueHtml);
-                setSection('upload-queue', 'upload', data.upload_queue, uploadQueueHtml);
-                setSection('clean-queue',  'clean',  data.clean_queue,  cleanQueueHtml);
-                setSection('held-tasks',   'held',   data.held_tasks,   heldHtml);
-                updateRemainingTimes();
-                if (window.updateNavBadges) updateNavBadges(data.notifications);
-            })
+            .then(applyTasksData)
             .catch(error => console.error('Error refreshing tasks:', error));
     }
 
@@ -255,7 +258,8 @@
         });
     }
 
-    startPolling(updateRemainingTimes, CLOCK_TICK_MS);
-    startPolling(refreshTasks, 3000);
+    applyTasksData({{ initial_tasks_data | tojson }});
+    startPolling(updateRemainingTimes, CLOCK_TICK_MS, { immediate: false });
+    startPolling(refreshTasks, 3000, { immediate: false });
 </script>
 {% endblock %}

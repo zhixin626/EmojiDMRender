@@ -185,16 +185,9 @@
             if (es.readyState === EventSource.CLOSED) setTimeout(() => { if (!document.hidden) connectLog(); }, RECONNECT_MS);
         };
     }
-    async function loadInitialHistory() {
-        try {
-            const r = await fetch('/api/console/history?before=0&limit=20000');
-            if (r.ok) replaceAll((await r.json()).lines);
-        } catch (_) {
-            // SSE 仍会补齐实时日志；失败时不阻塞日志页。
-        }
-        connectLog();
-    }
-    loadInitialHistory();
+    const INITIAL_LOG_LINES = {{ initial_log_lines | tojson }};
+    if (INITIAL_LOG_LINES.length) replaceAll(INITIAL_LOG_LINES);
+    connectLog();
     box.addEventListener('scroll', () => { if (box.scrollTop < 20) loadOlder(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -208,6 +201,6 @@
         fetch('/api/notifications').then(r => r.json())
             .then(d => { if (window.updateNavBadges) updateNavBadges(d.notifications); })
             .catch(() => {});
-    }, 3000);
+    }, 3000, { immediate: false });
 </script>
 {% endblock %}

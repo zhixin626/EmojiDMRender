@@ -28,9 +28,7 @@
                 <th class="col-actions">操作</th>
             </tr>
         </thead>
-        <tbody id="config-tbody">
-            <tr><td colspan="4" style="color:#999;">加载中...</td></tr>
-        </tbody>
+        <tbody id="config-tbody"></tbody>
     </table>
     </div>
 </div>
@@ -58,9 +56,7 @@
                 <th class="col-actions">操作</th>
             </tr>
         </thead>
-        <tbody id="cookies-tbody">
-            <tr><td colspan="5" style="color:#999;">加载中...</td></tr>
-        </tbody>
+        <tbody id="cookies-tbody"></tbody>
     </table>
     </div>
 </div>
@@ -605,29 +601,33 @@
     var _configFetchSeq = 0;   // 请求序号：撤销/应用等操作触发的刷新，和 1.5s 定时轮询可能并发，
                                 // 谁的响应后到就该以谁为准——不加这个的话，旧请求的响应可能在新请求之后才回来，
                                 // 把刚撤销好的最新状态重新覆盖回撤销前的样子（就是「有时候撤销了但页面还显示已修改」那个 bug）。
+    function renderConfigList(data) {
+        var tbody = document.getElementById('config-tbody');
+        var configs = sortConfigs((data && data.configs) || []);
+        lastConfigs = configs;
+        if (configs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" style="color:#999;">暂无配置文件。</td></tr>';
+        } else {
+            tbody.innerHTML = configs.map(buildRow).join('');
+        }
+        var pendingAll = configs.filter(function (c) {
+            return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
+        });
+        // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
+        var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
+        document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
+        document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
+        document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
+        if (data && data.notifications && window.updateNavBadges) updateNavBadges(data.notifications);
+    }
+
     function refreshConfigList() {
         var seq = ++_configFetchSeq;
         return fetch('/api/config/list')
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 if (seq !== _configFetchSeq) return;   // 已经有更新的请求发出去了，这次的结果是过期数据，丢弃
-                var tbody = document.getElementById('config-tbody');
-                var configs = sortConfigs(data.configs || []);
-                lastConfigs = configs;
-                if (configs.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" style="color:#999;">暂无配置文件。</td></tr>';
-                } else {
-                    tbody.innerHTML = configs.map(buildRow).join('');
-                }
-                var pendingAll = configs.filter(function (c) {
-                    return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
-                });
-                // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
-                var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
-                document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
-                document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
-                document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
-                if (window.updateNavBadges) updateNavBadges(data.notifications);
+                renderConfigList(data);
             })
             .catch(function (e) { console.error('刷新配置列表失败:', e); });
     }
@@ -713,7 +713,8 @@
         else if (t.classList.contains('op-edit')) openEdit(t.dataset.fn);
     });
 
-    startPolling(refreshConfigList, 1500);
+    renderConfigList({ configs: {{ initial_configs | tojson }} });
+    startPolling(refreshConfigList, 1500, { immediate: false });
 </script>
 
 <script>
@@ -768,18 +769,20 @@
             '</tr>';
     }
 
+    function renderCookiesList(data) {
+        var tbody = document.getElementById('cookies-tbody');
+        var cookies = (data && data.cookies) || [];
+        if (cookies.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="color:#999;">暂无 cookie 文件。</td></tr>';
+        } else {
+            tbody.innerHTML = cookies.map(buildCookieRow).join('');
+        }
+    }
+
     function refreshCookiesList() {
         return fetch('/api/cookies/list')
             .then(function (r) { return r.json(); })
-            .then(function (data) {
-                var tbody = document.getElementById('cookies-tbody');
-                var cookies = data.cookies || [];
-                if (cookies.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="5" style="color:#999;">暂无 cookie 文件。</td></tr>';
-                } else {
-                    tbody.innerHTML = cookies.map(buildCookieRow).join('');
-                }
-            })
+            .then(renderCookiesList)
             .catch(function (e) { console.error('刷新 cookie 列表失败:', e); });
     }
 
@@ -1298,6 +1301,7 @@
         });
     }
 
-    startPolling(refreshCookiesList, 5000);
+    renderCookiesList({ cookies: {{ initial_cookies | tojson }} });
+    startPolling(refreshCookiesList, 5000, { immediate: false });
 </script>
 {% endblock %}
