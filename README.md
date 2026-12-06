@@ -9,32 +9,32 @@
 ### 1. 平台表情包 & Unicode Emoji表情符号渲染
 告别传统字幕里表情变成 `[捂脸]` 纯文字或单色线框的尴尬：直接将平台原生彩色表情与 Unicode Emoji表情符号一同高清渲染进视频。
 
-<img src="assets/crop-emoji.jpg" width="840" alt="传统 ASS 字幕与平台彩色表情渲染效果对比">
+<p align="center"><img src="assets/crop-emoji.jpg" width="840" alt="传统 ASS 字幕与平台彩色表情渲染效果对比"></p>
 
 ### 2. WebUI 表情图鉴收藏与增量更新
 内置 `/emojis` 表情图鉴页，可按平台浏览、搜索所有本地与在线同步的官方/房间/隐藏/限时表情，支持只增不删的**增量检查更新**。
 
-<img src="assets/webui-emoji-douyin.jpg" width="560" alt="WebUI 抖音表情图鉴">
+<p align="center"><img src="assets/webui-emoji-douyin.jpg" width="560" alt="WebUI 抖音表情图鉴"></p>
 
 ### 3. 礼物 / SC / 上舰圆角面板
 支持左右自由配置（默认左侧 SuperChat、右侧礼物与上舰），按金额自动匹配配色与停留时长，并支持同人连续送礼合并累加（如 `送出 跑车 ×3`）。
 
-<img src="assets/crop-panel.jpg" width="520" alt="左侧 SuperChat 与右侧礼物/上舰累加面板">
+<p align="center"><img src="assets/crop-panel.jpg" width="520" alt="左侧 SuperChat 与右侧礼物/上舰累加面板"></p>
 
 ### 4. VIP 胶囊高亮
 按 UID 或昵称配置 `vip_users`，自动附加 `用户名:内容` 前缀与自定义颜色的高亮椭圆胶囊边框。
 
-<img src="assets/crop-vip.jpg" width="560" alt="VIP 胶囊高亮效果">
+<p align="center"><img src="assets/crop-vip.jpg" width="560" alt="VIP 胶囊高亮效果"></p>
 
 ### 5. 自动字体回退，告别豆腐块 `□`
 当主字体缺少生僻字或楔形文字等冷门字符时，自动检索系统注册表 `FontLink` 与本机已安装字体补全字形，避免出现方框缺字。
 
-<img src="assets/crop-cuneiform.jpg" width="560" alt="楔形文字等生僻字符自动回退渲染">
+<p align="center"><img src="assets/crop-cuneiform.jpg" width="560" alt="楔形文字等生僻字符自动回退渲染"></p>
 
 ### 6. 全流程自动化与 WebUI 后台
 - **自动后处理**：下播后自动按分辨率无损合片、支持人脸睁眼抽帧（MediaPipe）或模板叠加封面、B站周期追加分 P 与自动进合集、定时移入回收站。
 
-  <img src="assets/cover-modes.jpg" width="840" alt="三种自动封面模式：抽帧、模板渲染、渲染在抽帧之上">
+  <p align="center"><img src="assets/cover-modes.jpg" width="840" alt="三种自动封面模式：抽帧、模板渲染、渲染在抽帧之上"></p>
 
 - **WebUI 管理（默认 `http://127.0.0.1:5000`）**：任务启停与配置差异热生效、内置**投稿速查**（实时查询 B站分区 `tid` / 合集 `season_id` / 一键同步合集标题 / 常用占位符）、多平台账号扫码与续期、实时彩色日志流，以及三套可切换暗色主题。
 
@@ -52,7 +52,7 @@
 
 以下为同一视频、同一份弹幕在相同时间点的原始纯净画面与三大引擎渲染效果对比：
 
-![原始画面与三大渲染引擎同帧对比](assets/engine-compare.jpg)
+<p align="center"><img src="assets/engine-compare.jpg" alt="原始画面与三大渲染引擎同帧对比"></p>
 
 ---
 
@@ -109,7 +109,7 @@ upload_args:
 
 使用免费的 iOS / iPadOS **Bark** App，主播开播时手机自动收到带头像与标题的弹窗通知，点击直接跳转对应直播 App。
 
-<img src="assets/bark-notify.jpg" width="380" alt="Bark 开播推送通知效果">
+<p align="center"><img src="assets/bark-notify.jpg" width="380" alt="Bark 开播推送通知效果"></p>
 
 1. App Store 安装 **Bark**，复制首页示例链接中的 `<你的Key>`。
 2. 在项目根目录运行命令写入 `.login_info/.env`：
