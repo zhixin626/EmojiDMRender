@@ -130,7 +130,6 @@ upload_args:
 ### 独立命令行脚本
 除主程序 `main.py` 外，各核心环节也支持单独离线调用：
 - `render_only.py`：批量离线渲染文件夹内的录像与 `.jsonl`/`.ass`（支持 `--minutes 3` 快速预览、`--transcode` 纯净转码）。
-- `render_jsonl_emoji.py`：单文件或跨段渲染指定视频与 `.jsonl`。
 - `merge_only.py`：单独执行分段无损合并。
 - `upload_only.py`：按任务配置单独并行分 P 投稿。
 - `cover_only.py`：交互式生成视频抽帧或模板封面。
