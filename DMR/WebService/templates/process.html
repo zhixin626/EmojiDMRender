@@ -44,15 +44,47 @@
 </div>
 
 <script>
-    function stopUploadTask(uuid) {
-        if (!confirm('确定要停止此上传任务吗？停止后会进入「人工处理队列」，可重试或忽略。')) return;
+    const CLEAN_TIME_VISIBILITY_KEY = 'clean_time_visibility';
+    const cleanTimeVisibility = new Map();
+    try {
+        const savedClean = JSON.parse(sessionStorage.getItem(CLEAN_TIME_VISIBILITY_KEY) || '{}');
+        Object.entries(savedClean).forEach(([k, v]) => cleanTimeVisibility.set(k, Boolean(v)));
+    } catch (_) {
+        sessionStorage.removeItem(CLEAN_TIME_VISIBILITY_KEY);
+    }
+
+    function saveCleanTimeVisibility() {
+        try {
+            sessionStorage.setItem(
+                CLEAN_TIME_VISIBILITY_KEY,
+                JSON.stringify(Object.fromEntries(cleanTimeVisibility))
+            );
+        } catch (_) {}
+    }
+
+    function cleanItemKey(t) {
+        if (t && t.id) return String(t.id);
+        return String((t && t.execute_at) || '') + '|' + ((t && t.files) || []).join('|');
+    }
+
+    function cleanTimeIsVisible(key) {
+        return Boolean(cleanTimeVisibility.get(key));
+    }
+
+    async function stopUploadTask(uuid) {
+        const ok = await dmrConfirm('确定要停止此上传任务吗？停止后会进入「人工处理队列」，可重试或忽略。', {
+            title: '停止上传',
+            confirmText: '停止上传',
+            danger: true,
+        });
+        if (!ok) return;
         fetch(`/api/upload_tasks/${uuid}/stop`, { method: 'POST' })
             .then(response => response.json())
             .then(data => {
                 if (data.status === 'success') { refreshTasks(); }
-                else { alert('停止失败: ' + data.message); }
+                else { dmrAlert('停止失败: ' + data.message, { status: 'err' }); }
             })
-            .catch(error => console.error('Error:', error));
+            .catch(error => dmrAlert('请求失败: ' + error, { status: 'err' }));
     }
 
     function escHtml(s) {
@@ -74,12 +106,37 @@
         return folderLink + '<span class="path-sep">\\</span>' + fileLink;
     }
 
-    // —— 队列渲染小工具 ——
-    // 已完成子集统一表格：任务 + 文件
+    // —— 队列排序与任务分组小工具 ——
+    function sortByTask(rows, secondaryFn) {
+        return (rows || []).slice().sort((a, b) => {
+            const ta = String(a && a.task ? a.task : '');
+            const tb = String(b && b.task ? b.task : '');
+            if (!ta && tb) return 1;
+            if (ta && !tb) return -1;
+            const cmp = ta.localeCompare(tb, 'zh');
+            if (cmp !== 0) return cmp;
+            if (secondaryFn) return secondaryFn(a, b);
+            return String((a && (a.path || a.video_path)) || '').localeCompare(String((b && (b.path || b.video_path)) || ''), 'zh');
+        });
+    }
+
+    function taskRowClass(prevTask, curTask, idx) {
+        const cur = String(curTask || '');
+        if (idx > 0 && cur && cur === String(prevTask || '')) return 'task-group-cont';
+        return 'task-group-start';
+    }
+
+    // 已完成/进行中统一两列表格：任务 + 文件（按任务分组）
     function rowsTaskFile(rows) {
         if (!rows || !rows.length) return '';
+        const sorted = sortByTask(rows);
         let h = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th></tr></thead><tbody>';
-        rows.forEach(r => { h += `<tr><td class="col-left">${escHtml(r.task)}</td><td class="col-left">${pathCell(r.path)}</td></tr>`; });
+        let prevTask = null;
+        sorted.forEach((r, idx) => {
+            const cls = taskRowClass(prevTask, r.task, idx);
+            prevTask = r.task;
+            h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(r.task || '—')}</td><td class="col-left">${pathCell(r.path)}</td></tr>`;
+        });
         return h + '</tbody></table>';
     }
     // 子分组小标题：内容为空就不显示
@@ -87,19 +144,30 @@
         return inner ? `<div style="color:var(--text-muted);font-size:0.82em;margin:8px 0 2px;">${title}</div>` + inner : '';
     }
 
+    function renderSubTable(rows, isWaiting) {
+        if (!rows.length) return '';
+        const sorted = sortByTask(rows, (a, b) => String(a.video_path || '').localeCompare(String(b.video_path || ''), 'zh'));
+        let h = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">视频</th><th class="col-left">输出</th><th class="col-center">模式</th><th class="col-center">状态</th></tr></thead><tbody>';
+        let prevTask = null;
+        sorted.forEach((t, idx) => {
+            const cls = taskRowClass(prevTask, t.task, idx);
+            prevTask = t.task;
+            const s = isWaiting
+                ? '<span style="color:var(--text-muted)">待渲染</span>'
+                : (t.progress ? `渲染中 ${t.progress}` : '渲染中...');
+            h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(t.task || '—')}</td><td class="col-left">${pathCell(t.video_path)}</td><td class="col-left">${pathCell(t.output_path)}</td><td class="col-center">${escHtml(t.mode)}</td><td class="col-center">${s}</td></tr>`;
+        });
+        return h + '</tbody></table>';
+    }
+
     function renderQueueHtml(q) {
-        q = q || {}; let act = '';
+        q = q || {};
         const a = q.active || [];
-        if (a.length) {
-            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">视频</th><th class="col-left">输出</th><th class="col-center">模式</th><th class="col-center">状态</th></tr></thead><tbody>';
-            a.forEach(t => {
-                let s = t.status === 'waiting' ? '<span style="color:var(--text-muted)">等待中...</span>'
-                      : (t.progress ? `渲染中 ${t.progress}` : '渲染中...');
-                act += `<tr><td class="col-left">${escHtml(t.task)}</td><td class="col-left">${pathCell(t.video_path)}</td><td class="col-left">${pathCell(t.output_path)}</td><td class="col-center">${escHtml(t.mode)}</td><td class="col-center">${s}</td></tr>`;
-            });
-            act += '</tbody></table>';
-        }
-        return subBlock('渲染中', act) + subBlock('已渲染（待合并/上传）', rowsTaskFile(q.done));
+        const running = a.filter(t => t.status !== 'waiting');
+        const waiting = a.filter(t => t.status === 'waiting');
+        return subBlock('渲染中', renderSubTable(running, false))
+             + subBlock('待渲染', renderSubTable(waiting, true))
+             + subBlock('已渲染（待合并/上传）', rowsTaskFile(q.done));
     }
 
     function mergeQueueHtml(q) {
@@ -108,30 +176,54 @@
         return subBlock('合并中', act) + subBlock('已合并（待上传/清理）', rowsTaskFile(q.done));
     }
 
+    function uploadSubTable(rows, isWaiting) {
+        if (!rows.length) return '';
+        const sorted = sortByTask(rows, (a, b) => {
+            const fa = ((a.files && a.files[0]) || {}).path || '';
+            const fb = ((b.files && b.files[0]) || {}).path || '';
+            return String(fa).localeCompare(String(fb), 'zh');
+        });
+        let h = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-left">上传至</th><th class="col-center">进度/信息</th><th class="col-actions">操作</th></tr></thead><tbody>';
+        let prevTask = null;
+        sorted.forEach((t, idx) => {
+            const cls = taskRowClass(prevTask, t.task, idx);
+            prevTask = t.task;
+            const files = (t.files || []).map(f => `<div>${pathCell(f.path)}</div>`).join('');
+            const info = isWaiting
+                ? '<span style="color:var(--text-muted)">待上传</span>'
+                : (t.progress ? `上传中 ${t.progress}` : '上传中...');
+            h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(t.task || '—')}</td><td class="col-left">${files}</td><td class="col-left">${escHtml(t.account)} (${escHtml(t.engine)})</td><td class="col-center">${info}</td>` +
+                 `<td class="col-actions"><button class="btn-danger btn-sm" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
+        });
+        return h + '</tbody></table>';
+    }
+
     function uploadQueueHtml(q) {
-        q = q || {}; let act = '';
+        q = q || {};
         const a = q.active || [];
-        if (a.length) {
-            act = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-left">上传至</th><th class="col-center">进度/信息</th><th class="col-actions">操作</th></tr></thead><tbody>';
-            a.forEach(t => {
-                const files = (t.files || []).map(f => `<div>${pathCell(f.path)}</div>`).join('');
-                let info = t.status === 'waiting' ? '<span style="color:var(--text-muted)">等待中...</span>'
-                    : (t.progress ? `上传中 ${t.progress}` : '上传中...');
-                act += `<tr><td class="col-left">${escHtml(t.task)}</td><td class="col-left">${files}</td><td class="col-left">${escHtml(t.account)} (${escHtml(t.engine)})</td><td class="col-center">${info}</td>` +
-                       `<td class="col-actions"><button class="btn-danger" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
-            });
-            act += '</tbody></table>';
-        }
-        return subBlock('上传中', act) + subBlock('已上传（待清理或完成）', rowsTaskFile(q.done));
+        const uploading = a.filter(t => t.status !== 'waiting');
+        const waiting = a.filter(t => t.status === 'waiting');
+        return subBlock('上传中', uploadSubTable(uploading, false))
+             + subBlock('待上传', uploadSubTable(waiting, true))
+             + subBlock('已上传（待清理或完成）', rowsTaskFile(q.done));
     }
 
     function cleanQueueHtml(rows) {
         if (!rows || !rows.length) return '';
-        let h = '<table><thead><tr><th class="col-left">文件</th><th class="col-center">操作</th><th class="col-right">剩余时间</th></tr></thead><tbody>';
-        rows.forEach(t => {
-            const files = (t.files || []).map(f => `<div>${pathCell(f)}</div>`).join('');
-            h += `<tr><td class="col-left">${files}</td><td class="col-center">${escHtml(t.method)}</td>` +
-                 `<td class="col-right remaining-time" data-execute-at="${t.execute_at}" style="color:var(--text-muted);font-size:0.85em;"></td></tr>`;
+        const sorted = sortByTask(rows, (a, b) => (Number(a.execute_at) || 0) - (Number(b.execute_at) || 0));
+        let h = '<table><thead><tr><th class="col-left">任务</th><th class="col-left">文件</th><th class="col-center">操作</th><th class="col-right">剩余时间</th></tr></thead><tbody>';
+        let prevTask = null;
+        sorted.forEach((t, idx) => {
+            const cls = taskRowClass(prevTask, t.task, idx);
+            prevTask = t.task;
+            const uploadTag = t.uploaded
+                ? '<span class="clean-tag clean-tag-uploaded" title="该文件已上传完成">已上传</span>'
+                : '';
+            const files = (t.files || []).map(f => `<div>${pathCell(f)}${uploadTag}</div>`).join('');
+            const key = cleanItemKey(t);
+            h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(t.task || '—')}</td>` +
+                 `<td class="col-left">${files}</td><td class="col-center">${escHtml(t.method)}</td>` +
+                 `<td class="col-right"><span class="clickable-text remaining-time" data-clean-id="${escHtml(key)}" data-execute-at="${t.execute_at}" onclick="toggleCleanTime(this)"></span></td></tr>`;
         });
         return h + '</tbody></table>';
     }
@@ -140,34 +232,45 @@
     function mp4Form(task, hid, ph) {
         var inputId = 'mp4_' + hid;
         return '<input id="' + inputId + '" type="text" placeholder="' + escHtml(ph) + '" style="width:55%;">' +
-               ' <button onclick=\'resumeHold(' + JSON.stringify(task) + ',' + JSON.stringify(hid) +
+               ' <button class="btn-primary" onclick=\'resumeHold(' + JSON.stringify(task) + ',' + JSON.stringify(hid) +
                ',document.getElementById("' + inputId + '").value)\'>提交</button>';
     }
     function resumeHold(task, hid, result) {
-        if (!result) { alert('请先填入结果（渲染/合并好的 mp4 路径）'); return; }
+        if (!result) { dmrAlert('请先填入结果（渲染/合并好的 mp4 路径）', { status: 'err' }); return; }
         fetch('/api/resume', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({task: task, hold_id: hid, result: result}),
         }).then(function(r) {
             if (r.ok) { refreshTasks(); }
-            else { r.text().then(function(t) { alert('提交失败: ' + t); }); }
-        });
+            else { r.text().then(function(t) { dmrAlert('提交失败: ' + t, { status: 'err' }); }); }
+        }).catch(function(e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
-    function ignoreHold(task, hid) {
-        if (!confirm('忽略后这段将从管线里摘除、不再参与后续合并/上传/清理（硬盘文件不动）。确定？')) return;
+    async function ignoreHold(task, hid) {
+        const ok = await dmrConfirm('忽略后这段将从管线里摘除、不再参与后续合并/上传/清理（硬盘文件不动）。确定？', {
+            title: '忽略挂起任务',
+            confirmText: '确认忽略',
+            danger: true,
+        });
+        if (!ok) return;
         resumeHold(task, hid, '__ignore__');
     }
-    function retryHold(task, hid) {
-        if (!confirm('重新跑一遍原来的操作（渲染/合并/上传）？')) return;
+    async function retryHold(task, hid) {
+        const ok = await dmrConfirm('重新跑一遍原来的操作（渲染/合并/上传）？', {
+            title: '重试任务',
+            confirmText: '开始重试',
+        });
+        if (!ok) return;
         fetch('/api/retry', {
             method: 'POST', headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({task: task, hold_id: hid}),
-        }).then(function(r) { if (r.ok) { refreshTasks(); } else { alert('重试失败'); } });
+        }).then(function(r) { if (r.ok) { refreshTasks(); } else { dmrAlert('重试失败', { status: 'err' }); } })
+          .catch(function(e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
     function heldHtml(held) {
         if (!held || !held.length) return '';
+        const sorted = sortByTask(held, (a, b) => String(a.time || '').localeCompare(String(b.time || '')));
         let html = '';
-        held.forEach(h => {
+        sorted.forEach(h => {
             const info = h.info || {}, hid = h.hold_id, tk = h.task, stage = h.stage;
             let body = '', form = '';
             if (stage === 'render') {
@@ -175,15 +278,15 @@
                 const isDm = !!dmFile;
                 body = '<div>源 flv：' + pathCell(info.flv) + '</div>' +
                        (isDm ? '<div>弹幕文件：' + pathCell(dmFile) + '</div>' : '') +
-                       '<div style="color:#c00">错误：' + escHtml(info.error || '') + '</div>';
+                       '<div style="color:var(--danger-color)">错误：' + escHtml(info.error || '') + '</div>';
                 form = h.independent_render
-                    ? '<div style="color:#aaa">重试成片独立保留，需要合并或上传时请手动处理。</div>'
+                    ? '<div style="color:var(--text-muted)">重试成片独立保留，需要合并或上传时请手动处理。</div>'
                     : mp4Form(tk, hid, (isDm ? '渲染' : '转码') + '好后填入 mp4 路径');
             } else if (stage === 'merge') {
                 const ins = (info.inputs || []).map(p => '<div>' + pathCell(p) + '</div>').join('');
                 body = '<div>合并类型：' + escHtml(info.merge_type || '') + '</div>' +
                        '<div>待合并文件：</div>' + ins +
-                       '<div style="color:#c00">错误：' + escHtml(info.error || '') + '</div>';
+                       '<div style="color:var(--danger-color)">错误：' + escHtml(info.error || '') + '</div>';
                 form = mp4Form(tk, hid, '合并好后填入 mp4 路径');
             } else if (stage === 'upload') {
                 const files = (info.files || []).map(p => '<div>' + pathCell(p) + '</div>').join('');
@@ -193,15 +296,15 @@
                        '<div>简介：' + escHtml(info.desc || '') + '</div>' +
                        '<div>动态：' + escHtml(info.dynamic || '') + '</div>' +
                        '<div>封面：' + (info.cover ? pathCell(info.cover) : '-') + '</div>' +
-                       '<div style="color:#c00">错误：' + escHtml(info.error || '') + '</div>';
-                form = '<button onclick=\'resumeHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ',"done")\'>上传完成，继续清理</button>';
+                       '<div style="color:var(--danger-color)">错误：' + escHtml(info.error || '') + '</div>';
+                form = '<button class="btn-primary" onclick=\'resumeHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ',"done")\'>上传完成，继续清理</button>';
             }
-            const retryBtn = ' <button onclick=\'retryHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ')\' style="background-color:#4caf50;color:#000;">重试</button>';
-            const ignoreBtn = ' <button onclick=\'ignoreHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ')\' style="background-color:#777;">忽略</button>';
-            html += '<div style="border:1px solid #555;border-radius:6px;padding:10px;margin-bottom:10px;">' +
+            const retryBtn = ' <button class="btn-primary" onclick=\'retryHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ')\'>重试</button>';
+            const ignoreBtn = ' <button class="btn-subtle" onclick=\'ignoreHold(' + JSON.stringify(tk) + ',' + JSON.stringify(hid) + ')\'>忽略</button>';
+            html += '<div style="border:1px solid var(--border-color);border-radius:6px;padding:10px;margin-bottom:10px;background:var(--surface-bg);">' +
                     '<div style="font-weight:bold;">[' + escHtml(stage) + '] 任务：' + escHtml(tk) +
-                    ' <span style="color:#888;font-size:0.85em;">' + escHtml(h.time) + '</span></div>' +
-                    body + '<div style="margin-top:8px;">' + form + retryBtn + ignoreBtn + '</div></div>';
+                    ' <span style="color:var(--text-muted);font-size:0.85em;">' + escHtml(h.time) + '</span></div>' +
+                    body + '<div class="btn-row" style="margin-top:8px;">' + form + retryBtn + ignoreBtn + '</div></div>';
         });
         return html;
     }
@@ -249,12 +352,30 @@
         if (m) return `${m}分钟${s}秒`;
         return `${s}秒`;
     }
+    function updateCleanTimeCell(el, now) {
+        const key = el.dataset.cleanId || '';
+        const visible = cleanTimeIsVisible(key);
+        const tip = visible ? '点击隐藏剩余时间' : '点击显示剩余时间';
+        if (el.title !== tip) el.title = tip;
+        if (!visible) {
+            const hiddenHtml = '<span class="time-hidden">—</span>';
+            if (el.innerHTML !== hiddenHtml) el.innerHTML = hiddenHtml;
+            return;
+        }
+        const executeAt = parseFloat(el.dataset.executeAt);
+        const valHtml = `<span class="time-val">${escHtml(fmtRemaining(executeAt - now))}</span>`;
+        if (el.innerHTML !== valHtml) el.innerHTML = valHtml;
+    }
+    function toggleCleanTime(el) {
+        const key = el.dataset.cleanId || '';
+        cleanTimeVisibility.set(key, !cleanTimeIsVisible(key));
+        saveCleanTimeVisibility();
+        updateCleanTimeCell(el, Date.now() / 1000);
+    }
     function updateRemainingTimes() {
         const now = Date.now() / 1000;
         document.querySelectorAll('.remaining-time').forEach(el => {
-            const executeAt = parseFloat(el.dataset.executeAt);
-            const text = fmtRemaining(executeAt - now);
-            if (el.textContent !== text) el.textContent = text;
+            updateCleanTimeCell(el, now);
         });
     }
 

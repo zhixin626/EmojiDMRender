@@ -147,11 +147,12 @@
         line-height: 1.35;
         transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     }
-    #helper-overlay button:hover {
+    #helper-overlay button:hover:not(:disabled) {
         background: var(--subtle-hover);
-        border-color: var(--border-strong);
+        border-color: var(--accent-border);
         color: #fff;
         opacity: 1;
+        filter: none;
     }
     #helper-overlay .helper-tab {
         color: var(--text-muted);
@@ -467,10 +468,10 @@
         fetch('/api/config/content/' + encodeURIComponent(filename))
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (!d.ok) { alert(d.message || '读取失败'); closeEdit(); return; }
+                if (!d.ok) { dmrAlert(d.message || '读取失败', { status: 'err' }); closeEdit(); return; }
                 box.value = d.content || '';
             })
-            .catch(function (e) { alert('读取失败: ' + e); closeEdit(); });
+            .catch(function (e) { dmrAlert('读取失败: ' + e, { status: 'err' }); closeEdit(); });
     }
     function closeEdit() {
         document.getElementById('edit-overlay').style.display = 'none';
@@ -552,8 +553,8 @@
             if (applyDisabled) attrs += ' data-apply-disabled="1"';
             if (isPending) attrs += ' data-defer="1"';
             if (c.status === 'deferred') attrs += ' data-undefer="1"';
-            changeCell = '<a href="javascript:void(0);" class="op-diff"' + attrs +
-                ' style="color:' + changeColor + ';font-weight:bold;text-decoration:underline;cursor:pointer;" title="点击查看改动详情">' + changeText + '</a>';
+            changeCell = '<a href="javascript:void(0);" class="op-diff status-link"' + attrs +
+                ' style="color:' + changeColor + ';" title="点击查看改动详情">' + changeText + '</a>';
         } else {
             changeCell = '<span style="color:' + changeColor + ';' + (meta ? 'font-weight:bold;' : '') + '">' + changeText + '</span>';
         }
@@ -601,23 +602,28 @@
     var _configFetchSeq = 0;   // 请求序号：撤销/应用等操作触发的刷新，和 1.5s 定时轮询可能并发，
                                 // 谁的响应后到就该以谁为准——不加这个的话，旧请求的响应可能在新请求之后才回来，
                                 // 把刚撤销好的最新状态重新覆盖回撤销前的样子（就是「有时候撤销了但页面还显示已修改」那个 bug）。
+    var _lastConfigSig = null;  // 数据签名：轮询数据未变化时不重建 DOM，避免鼠标 hover 时按钮闪烁
     function renderConfigList(data) {
-        var tbody = document.getElementById('config-tbody');
         var configs = sortConfigs((data && data.configs) || []);
         lastConfigs = configs;
-        if (configs.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="color:#999;">暂无配置文件。</td></tr>';
-        } else {
-            tbody.innerHTML = configs.map(buildRow).join('');
+        var sig = JSON.stringify(configs);
+        if (sig !== _lastConfigSig) {
+            _lastConfigSig = sig;
+            var tbody = document.getElementById('config-tbody');
+            if (configs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" style="color:#999;">暂无配置文件。</td></tr>';
+            } else {
+                tbody.innerHTML = configs.map(buildRow).join('');
+            }
+            var pendingAll = configs.filter(function (c) {
+                return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
+            });
+            // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
+            var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
+            document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
+            document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
+            document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
         }
-        var pendingAll = configs.filter(function (c) {
-            return c.status === 'new' || c.status === 'modified' || c.status === 'deleted';
-        });
-        // 全部应用只针对任务（global 只能重启生效，不参与）；全部撤销/全部忽略含 global
-        var hasTaskPending = pendingAll.some(function (c) { return !c.is_global; });
-        document.getElementById('btn-apply-all').style.display = hasTaskPending ? '' : 'none';
-        document.getElementById('btn-revert-all').style.display = pendingAll.length ? '' : 'none';
-        document.getElementById('btn-defer-all').style.display = pendingAll.length ? '' : 'none';
         if (data && data.notifications && window.updateNavBadges) updateNavBadges(data.notifications);
     }
 
@@ -632,32 +638,52 @@
             .catch(function (e) { console.error('刷新配置列表失败:', e); });
     }
 
-    function toggleConfig(filename, enabled) {
+    async function toggleConfig(filename, enabled) {
         var verb = enabled ? '启用' : '停用';
-        if (!confirm('确定' + verb + ' ' + filename + ' 吗？\n' + (enabled ? '将立即启动该任务。' : '正在录制的话会被停止。'))) return;
+        var ok = await dmrConfirm('确定' + verb + ' ' + filename + ' 吗？\n' + (enabled ? '将立即启动该任务。' : '正在录制的话会被停止。'), {
+            title: verb + '配置',
+            confirmText: verb,
+            danger: !enabled,
+        });
+        if (!ok) return;
         fetch('/api/config/toggle/' + encodeURIComponent(filename), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ enabled: enabled })
         })
             .then(function (r) { return r.json(); })
-            .then(function (d) { if (!d.ok) alert(d.message || (verb + '失败')); refreshConfigList(); })
-            .catch(function (e) { alert('请求失败: ' + e); });
+            .then(function (d) { if (!d.ok) dmrAlert(d.message || (verb + '失败'), { status: 'err' }); refreshConfigList(); })
+            .catch(function (e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
 
-    function applyConfig(filename) {
-        if (!confirm('确定应用 ' + filename + ' 的改动吗？\n对应任务若空闲会立即重启生效，正在录制则等空闲后再生效。')) return;
+    async function applyConfig(filename) {
+        var ok = await dmrConfirm('确定应用 ' + filename + ' 的改动吗？\n对应任务若空闲会立即重启生效，正在录制则等空闲后再生效。', {
+            title: '应用配置',
+            confirmText: '应用',
+        });
+        if (!ok) return;
         fetch('/api/config/apply/' + encodeURIComponent(filename), { method: 'POST' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { alert(d.message || (d.ok ? '已应用' : '应用失败')); refreshConfigList(); })
-            .catch(function (e) { alert('请求失败: ' + e); });
+            .then(function (d) {
+                dmrAlert(d.message || (d.ok ? '已应用' : '应用失败'), {
+                    title: '应用配置',
+                    status: d.ok ? 'ok' : 'err',
+                });
+                refreshConfigList();
+            })
+            .catch(function (e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
 
-    function revertConfig(filename) {
-        if (!confirm('确定撤销 ' + filename + ' 的未应用改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。')) return;
+    async function revertConfig(filename) {
+        var ok = await dmrConfirm('确定撤销 ' + filename + ' 的未应用改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。', {
+            title: '撤销改动',
+            confirmText: '确认撤销',
+            danger: true,
+        });
+        if (!ok) return;
         fetch('/api/config/revert/' + encodeURIComponent(filename), { method: 'POST' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { if (!d.ok) alert(d.message || '撤销失败'); refreshConfigList(); })
-            .catch(function (e) { alert('请求失败: ' + e); });
+            .then(function (d) { if (!d.ok) dmrAlert(d.message || '撤销失败', { status: 'err' }); refreshConfigList(); })
+            .catch(function (e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
 
     function deferConfig(filename) {   // 忽略：消红点，改动下次重启自然生效
@@ -678,8 +704,8 @@
         });
     }
 
-    function applyAll() {
-        if (!confirm('确定应用所有待应用的改动吗？')) return;
+    async function applyAll() {
+        if (!(await dmrConfirm('确定应用所有待应用的改动吗？', { title: '全部应用', confirmText: '全部应用' }))) return;
         var names = pendingNames().filter(function (c) { return !c.is_global; })   // global 只能重启生效
             .map(function (c) { return c.filename; });
         Promise.all(names.map(function (fn) {
@@ -687,8 +713,13 @@
         })).then(function () { refreshConfigList(); });
     }
 
-    function revertAll() {
-        if (!confirm('确定撤销所有未应用的改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。')) return;
+    async function revertAll() {
+        var ok = await dmrConfirm('确定撤销所有未应用的改动吗？\n将回到上次已应用的版本（新增的文件会被删除）。此操作直接改磁盘文件。', {
+            title: '全部撤销',
+            confirmText: '全部撤销',
+            danger: true,
+        });
+        if (!ok) return;
         var names = pendingNames().map(function (c) { return c.filename; });
         Promise.all(names.map(function (fn) {
             return fetch('/api/config/revert/' + encodeURIComponent(fn), { method: 'POST' });
@@ -698,7 +729,7 @@
     function deferAll() {
         fetch('/api/config/defer_all', { method: 'POST' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { alert(d.message || '已忽略'); refreshConfigList(); });
+            .then(function (d) { dmrAlert(d.message || '已忽略', { title: '全部忽略', status: 'ok' }); refreshConfigList(); });
     }
 
     // 事件委托：动态行里的按钮
@@ -769,9 +800,13 @@
             '</tr>';
     }
 
+    var _lastCookiesSig = null;
     function renderCookiesList(data) {
-        var tbody = document.getElementById('cookies-tbody');
         var cookies = (data && data.cookies) || [];
+        var sig = JSON.stringify(cookies);
+        if (sig === _lastCookiesSig) return;
+        _lastCookiesSig = sig;
+        var tbody = document.getElementById('cookies-tbody');
         if (cookies.length === 0) {
             tbody.innerHTML = '<tr><td colspan="5" style="color:#999;">暂无 cookie 文件。</td></tr>';
         } else {
@@ -786,12 +821,18 @@
             .catch(function (e) { console.error('刷新 cookie 列表失败:', e); });
     }
 
-    function renewCookie(filename) {
-        if (!confirm('确定更新 ' + filename + ' 吗？')) return;
+    async function renewCookie(filename) {
+        if (!(await dmrConfirm('确定更新 ' + filename + ' 吗？', { title: '更新 Cookie', confirmText: '更新' }))) return;
         fetch('/api/cookies/renew/' + encodeURIComponent(filename), { method: 'POST' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { alert(d.message || (d.ok ? '更新成功' : '更新失败')); refreshCookiesList(); })
-            .catch(function (e) { alert('请求失败: ' + e); });
+            .then(function (d) {
+                dmrAlert(d.message || (d.ok ? '更新成功' : '更新失败'), {
+                    title: '更新 Cookie',
+                    status: d.ok ? 'ok' : 'err',
+                });
+                refreshCookiesList();
+            })
+            .catch(function (e) { dmrAlert('请求失败: ' + e, { status: 'err' }); });
     }
 
     var COOKIE_PREFIX = { 'bilibili': 'b站_', 'acfun': 'A站_', 'douyin': '抖音_', 'douyu': '斗鱼_' };
@@ -1189,7 +1230,7 @@
             .catch(function (e) { st.textContent = '请求失败: ' + e; });
     }
 
-    function syncSeasonTitle(seasonId, seasonTitle, btn) {
+    async function syncSeasonTitle(seasonId, seasonTitle, btn) {
         var account = (document.getElementById('seasons-account').value || '').trim();
         if (!account) {
             openResultModal({
@@ -1199,9 +1240,11 @@
             });
             return;
         }
-        if (!confirm('确定将合集「' + seasonTitle + '」(' + seasonId + ') 内所有视频的合集标题同步为最新稿件标题吗？')) {
-            return;
-        }
+        var ok = await dmrConfirm('确定将合集「' + seasonTitle + '」(' + seasonId + ') 内所有视频的合集标题同步为最新稿件标题吗？', {
+            title: '同步合集标题',
+            confirmText: '开始同步',
+        });
+        if (!ok) return;
         var oldText = btn.textContent;
         btn.disabled = true;
         btn.textContent = '同步中...';
@@ -1254,7 +1297,7 @@
             row.className = 'helper-season-row';
 
             var left = document.createElement('span');
-            left.className = 'helper-season-title';
+            left.className = 'helper-season-title clickable-text';
             left.title = '点击复制 season_id';
             left.textContent = s.title;
             left.onclick = function () { copyHelperValue(s.id); };

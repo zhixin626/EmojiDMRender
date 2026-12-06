@@ -187,6 +187,8 @@ class Cleaner():
 
             pending_entry = {
                 'id'        : task_id,
+                'task'      : config.get('taskname') or msg.source or '',
+                'uploaded'  : bool(config.get('uploaded', False)),
                 'method'    : method,
                 'files'     : file_paths,
                 'dest'      : dest,

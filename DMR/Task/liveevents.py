@@ -1054,6 +1054,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                             'method'  : arg['method'],
                             'delay'   : arg.get('delay', 0),
                             'args'    : arg,
+                            'uploaded': (st == 'uploaded'),
                         },
                     )
                     info['status'] = 'cleaning'

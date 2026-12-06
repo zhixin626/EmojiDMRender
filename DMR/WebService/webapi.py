@@ -1343,6 +1343,9 @@ class WebApi:
             cleaner = self.engine.plugin_dict['cleaner']['class']
             for entry in list(cleaner._read_pending()):
                 pending_clean_list.append({
+                    'id'        : entry.get('id', ''),
+                    'task'      : _disp_task(entry.get('task', '')),
+                    'uploaded'  : bool(entry.get('uploaded', False)),
                     'method'    : entry.get('method', ''),
                     # 发完整路径，由前端 pathCell 切「文件夹\文件名」并拼可打开的链接（与渲染任务一致）
                     'files'     : list(entry.get('files', [])),

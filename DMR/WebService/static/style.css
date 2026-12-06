@@ -203,8 +203,8 @@ th { color: var(--text-muted); font-size: 0.85rem; font-weight: 600; }
 .col-right .btn-row { justify-content: flex-end; }
 .col-actions { text-align: center; white-space: nowrap; }
 .col-actions .btn-row { justify-content: center; flex-wrap: nowrap; gap: 6px; }
-.th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; transition: color 0.15s; }
-.th-sort:hover { color: var(--accent-text); }
+.th-sort { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; border-bottom: 1px dashed transparent; transition: color 0.15s, border-color 0.15s; }
+.th-sort:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); }
 
 input, textarea, select {
     background-color: var(--input-bg);
@@ -225,10 +225,18 @@ button {
     border-radius: 4px;
     cursor: pointer;
     font-weight: bold;
-    transition: opacity 0.2s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, filter 0.15s, transform 0.08s;
 }
 
-button:hover { opacity: 0.7; }
+button:hover:not(:disabled) { filter: brightness(1.1); }
+button:active:not(:disabled) { transform: translateY(0.5px); }
+button:disabled,
+button:disabled:hover {
+    opacity: 0.48;
+    cursor: not-allowed;
+    filter: none;
+    transform: none;
+}
 
 .btn-secondary { background-color: var(--secondary-color); }
 
@@ -238,29 +246,92 @@ button:hover { opacity: 0.7; }
     font-size: 0.8em;
     font-weight: 600;
 }
-.status-badge.clickable { cursor: pointer; transition: filter 0.15s; }
-.status-badge.clickable:hover { filter: brightness(1.16); }
+.status-badge.clickable { cursor: pointer; transition: filter 0.15s, border-color 0.15s; }
+.status-badge.clickable:hover { filter: brightness(1.18); border-color: currentColor; }
 
-.status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; border: none; background: transparent; font-family: inherit; font-size: 0.9rem; font-weight: 600; line-height: 1.4; cursor: pointer; transition: opacity 0.15s, filter 0.15s; }
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    border: none;
+    border-bottom: 1px dashed transparent;
+    border-radius: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    text-decoration: none;
+    transition: opacity 0.15s, filter 0.15s, border-color 0.15s;
+}
 .status-pill.is-on { color: var(--success-color); }
 .status-pill.is-off { color: var(--text-muted); font-weight: normal; }
 .status-pill.is-global { color: var(--accent-text); cursor: not-allowed; }
-.status-pill:not(.is-global):hover { filter: brightness(1.18); opacity: 1; text-decoration: underline; }
-.status-pill.is-global:hover { opacity: 1; }
+.status-pill:not(.is-global):hover {
+    filter: brightness(1.18);
+    border-bottom-color: currentColor;
+    text-decoration: none;
+    opacity: 1;
+}
+.status-pill.is-global:hover { opacity: 1; filter: none; }
+
+.status-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    border-bottom: 1px dashed transparent;
+    text-decoration: none;
+    cursor: pointer;
+    transition: filter 0.15s, border-color 0.15s;
+}
+.status-link:hover {
+    filter: brightness(1.18);
+    border-bottom-color: currentColor;
+    text-decoration: none;
+}
+
 .status-running { background-color: rgba(94, 194, 105, 0.18); color: var(--success-color); border: 1px solid rgba(94, 194, 105, 0.42); }
 .status-stopped { background-color: var(--surface-bg); color: var(--text-muted); border: 1px solid var(--border-color); }
 .status-replay  { background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--accent-border); }
 .status-stopping { background-color: rgba(229, 169, 76, 0.18); color: var(--warn-color); border: 1px solid rgba(229, 169, 76, 0.45); }
 
-.path-folder { color: var(--text-muted); text-decoration: none; transition: color 0.15s; }
-.path-folder:hover { color: var(--accent-text); text-decoration: underline; }
-.path-file { color: var(--text-color); text-decoration: none; transition: color 0.15s; }
-.path-file:hover { color: var(--accent-text); text-decoration: underline; }
+.clickable-text {
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    border-bottom: 1px dashed transparent;
+    transition: color 0.15s, border-color 0.15s;
+}
+.clickable-text:hover {
+    color: var(--accent-text);
+    border-bottom-color: var(--accent-border);
+    text-decoration: none;
+}
+
+.path-folder { color: var(--text-muted); text-decoration: none; border-bottom: 1px dashed transparent; transition: color 0.15s, border-color 0.15s; }
+.path-folder:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); text-decoration: none; }
+.path-file { color: var(--text-color); text-decoration: none; border-bottom: 1px dashed transparent; transition: color 0.15s, border-color 0.15s; }
+.path-file:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); text-decoration: none; }
 .path-sep { color: var(--text-muted); opacity: 0.55; margin: 0 1px; }
 .folder-link { color: var(--text-color); text-decoration: none; cursor: pointer; transition: color 0.15s, border-color 0.15s; border-bottom: 1px dashed transparent; }
 .folder-link:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); text-decoration: none; }
-.folder-heading-link { background: none; border: none; padding: 0; margin: 0; color: var(--text-color); font: inherit; font-weight: bold; cursor: pointer; transition: color 0.15s; }
-.folder-heading-link:hover { color: var(--accent-text); text-decoration: underline; opacity: 1 !important; }
+.folder-heading-link {
+    background: none;
+    border: none;
+    border-bottom: 1px dashed transparent;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    color: var(--text-color);
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+}
+.folder-heading-link:hover { color: var(--accent-text); border-bottom-color: var(--accent-border); text-decoration: none; opacity: 1 !important; filter: none; }
 
 .flash-messages {
     margin-bottom: 20px;
@@ -425,13 +496,14 @@ button:hover { opacity: 0.7; }
     font-size: 0.85rem;
     font-weight: normal;
     line-height: 1.35;
-    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, filter 0.15s, transform 0.08s;
 }
-.btn-subtle:hover {
+.btn-subtle:hover:not(:disabled) {
     background-color: var(--subtle-hover);
-    border-color: var(--border-strong);
+    border-color: var(--accent-border);
     color: #fff;
     opacity: 1;
+    filter: none;
 }
 .btn-subtle.active {
     background-color: var(--accent-soft);
@@ -439,12 +511,18 @@ button:hover { opacity: 0.7; }
     border-color: var(--accent-border);
     font-weight: 600;
 }
+.btn-subtle.active:hover:not(:disabled) {
+    filter: brightness(1.1);
+    color: var(--accent-text);
+}
 .btn-subtle:disabled,
 .btn-subtle:disabled:hover {
     background-color: var(--subtle-bg);
     border-color: var(--border-color);
-    opacity: 0.55;
-    cursor: default;
+    opacity: 0.48;
+    cursor: not-allowed;
+    filter: none;
+    transform: none;
 }
 
 /* 弹窗/操作主按钮：随当前主题高亮色走 */
@@ -459,10 +537,11 @@ button:hover { opacity: 0.7; }
     font-weight: 600;
     line-height: 1.35;
     cursor: pointer;
-    transition: opacity 0.15s;
+    transition: filter 0.15s, opacity 0.15s, transform 0.08s;
 }
-.btn-primary:hover { opacity: 0.88; }
-.btn-primary:disabled { opacity: 0.5; cursor: default; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.1); opacity: 1; }
+.btn-primary:disabled,
+.btn-primary:disabled:hover { opacity: 0.48; cursor: not-allowed; filter: none; transform: none; }
 
 /* 危险/破坏性操作按钮（撤销、直接下播等）：柔和暗红底 + 明确边界 */
 .btn-danger {
@@ -476,18 +555,95 @@ button:hover { opacity: 0.7; }
     font-weight: 600;
     line-height: 1.35;
     cursor: pointer;
-    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s, transform 0.08s;
 }
-.btn-danger:hover {
-    background-color: rgba(224, 102, 102, 0.24);
+.btn-danger:hover:not(:disabled) {
+    background-color: rgba(224, 102, 102, 0.28);
+    border-color: var(--danger-color);
+    color: #ff8f8f;
     opacity: 1;
+    filter: none;
 }
-.btn-danger:disabled { opacity: 0.5; cursor: default; }
+.btn-danger:disabled,
+.btn-danger:disabled:hover { opacity: 0.48; cursor: not-allowed; filter: none; transform: none; }
 
 .btn-sep {
     width: 1px;
     height: 16px;
     background-color: var(--border-color);
+}
+
+/* ===== 单行时间展示（录制页与清理队列共用） ===== */
+.time-inline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+.time-pair {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+}
+.time-label {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    font-weight: normal;
+}
+.time-val {
+    font-family: Consolas, ui-monospace, 'Cascadia Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-color);
+    letter-spacing: 0.02em;
+}
+.time-sep {
+    color: var(--border-strong);
+    font-size: 0.8rem;
+    user-select: none;
+}
+.time-hidden {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+.clickable-text:hover .time-val,
+.clickable-text:hover .time-hidden {
+    color: var(--accent-text);
+}
+
+/* ===== 清理队列标记 & 队列表任务分组 ===== */
+.clean-tag {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.4;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.clean-tag-uploaded {
+    background-color: rgba(94, 194, 105, 0.14);
+    color: var(--success-color);
+    border: 1px solid rgba(94, 194, 105, 0.35);
+}
+
+tr.task-group-start td {
+    border-top: 1px solid var(--border-strong);
+}
+tbody tr.task-group-start:first-child td {
+    border-top: none;
+}
+tr.task-group-cont td {
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+tr.task-group-cont td.col-task {
+    color: transparent;
+    user-select: none;
 }
 
 /* 卡片标题 + 右侧按钮组 */
@@ -654,6 +810,7 @@ h2 > span { display: inline-block; }
 
     /* 录制页的时间列在桌面上是固定宽度，卡片里放开 */
     .card #recording-tasks td.rec-time { width: auto; min-width: 0; max-width: none; }
+    .card .table-scroll tr.task-group-cont td.col-task { color: inherit; user-select: auto; }
 
     .card #console-box { padding: 8px 10px; font-size: 0.78rem; }
 
