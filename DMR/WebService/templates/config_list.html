@@ -6,9 +6,9 @@
         <h2>Config</h2>
         <div class="btn-row">
             <button class="btn-subtle" onclick="openUploadHelper('zones')">投稿速查</button>
-            <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()">全部应用</button>
-            <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()">全部撤销</button>
-            <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()">全部忽略</button>
+            <button id="btn-apply-all" class="btn-primary" style="display:none;" onclick="applyAll()" title="立即热应用所有任务配置改动（全局配置需重启生效）">全部应用</button>
+            <button id="btn-revert-all" class="btn-danger" style="display:none;" onclick="revertAll()" title="将所有未应用的改动回退到上次已应用版本（直接改磁盘文件）">全部撤销</button>
+            <button id="btn-defer-all" class="btn-subtle" style="display:none;" onclick="deferAll()" title="保留磁盘上的改动，暂不热应用并消除红点提醒，下次重启程序时自动生效">全部重启生效</button>
         </div>
     </div>
 
@@ -99,9 +99,9 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <!-- title 挂在外层 span 上：按钮 disabled 时不响应鼠标事件，tooltip 不一定弹得出来 -->
                 <span id="diff-apply-wrap" style="display:none;"><button id="diff-apply-btn" class="btn-primary" onclick="applyFromDiff()">应用</button></span>
-                <button class="btn-danger" onclick="revertFromDiff()">撤销</button>
-                <button id="diff-defer-btn" class="btn-subtle" onclick="deferFromDiff()" style="display:none;">忽略</button>
-                <button id="diff-undefer-btn" class="btn-subtle" onclick="undeferFromDiff()" style="display:none;">取消忽略</button>
+                <button class="btn-danger" onclick="revertFromDiff()" title="回退到上次已应用版本（直接改磁盘文件）">撤销</button>
+                <button id="diff-defer-btn" class="btn-subtle" onclick="deferFromDiff()" style="display:none;" title="保留磁盘上的改动，暂不热应用并消除红点提醒，下次重启程序时自动生效">重启再生效</button>
+                <button id="diff-undefer-btn" class="btn-subtle" onclick="undeferFromDiff()" style="display:none;" title="重新标记为待应用并恢复红点提醒">恢复提醒</button>
             </div>
             <button class="btn-subtle" onclick="closeDiff()">关闭</button>
         </div>
@@ -504,7 +504,7 @@
         'new':      { text: '待应用（新增）',      color: 'var(--success-color)' },
         'modified': { text: '待应用（修改）',      color: 'var(--warn-color)' },
         'deleted':  { text: '待应用（删除）',      color: 'var(--danger-color)' },
-        'deferred': { text: '已忽略（重启生效）', color: 'var(--text-muted)' }
+        'deferred': { text: '重启后生效',         color: 'var(--text-muted)' }
     };
 
     var lastConfigs = [];   // 最近一次拉到的配置列表，供「全部应用」取待应用文件名
@@ -729,7 +729,7 @@
     function deferAll() {
         fetch('/api/config/defer_all', { method: 'POST' })
             .then(function (r) { return r.json(); })
-            .then(function (d) { dmrAlert(d.message || '已忽略', { title: '全部忽略', status: 'ok' }); refreshConfigList(); });
+            .then(function (d) { dmrAlert(d.message || '已设为重启生效', { title: '全部重启生效', status: 'ok' }); refreshConfigList(); });
     }
 
     // 事件委托：动态行里的按钮
