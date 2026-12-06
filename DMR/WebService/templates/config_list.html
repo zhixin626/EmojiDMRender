@@ -805,7 +805,8 @@
             return { label: '', val: '已过期', plain: '已过期', color: 'var(--danger-color)' };
         }
         days = Math.floor(diff / 86400);
-        var color = (status === 'expiring_soon' || days < 7) ? 'var(--warn-color)' : '';
+        var color = status === 'expired' ? 'var(--danger-color)'
+            : (status === 'expiring_soon' ? 'var(--warn-color)' : '');
         if (days >= 1) return { label: '剩余', val: days + ' 天', plain: '剩余 ' + days + ' 天', color: color };
         var hours = Math.floor(diff / 3600);
         if (hours >= 1) return { label: '剩余', val: hours + ' 小时', plain: '剩余 ' + hours + ' 小时', color: color };
