@@ -765,11 +765,80 @@
         'unknown':       { text: '未知',     color: 'var(--text-muted)' },
     };
 
-    function fmtTime(ts) {
-        if (!ts) return '未知';
+    var COOKIE_EXPIRE_MODE_KEY = 'cookie_expire_exact_mode';
+    var cookieExpireExact = new Map();
+    try {
+        var savedExpire = JSON.parse(sessionStorage.getItem(COOKIE_EXPIRE_MODE_KEY) || '{}');
+        Object.keys(savedExpire).forEach(function (k) {
+            cookieExpireExact.set(k, Boolean(savedExpire[k]));
+        });
+    } catch (_) {
+        sessionStorage.removeItem(COOKIE_EXPIRE_MODE_KEY);
+    }
+
+    function saveCookieExpireMode() {
+        try {
+            var obj = {};
+            cookieExpireExact.forEach(function (v, k) { obj[k] = v; });
+            sessionStorage.setItem(COOKIE_EXPIRE_MODE_KEY, JSON.stringify(obj));
+        } catch (_) {}
+    }
+
+    function pad2(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function fmtExactTime(ts) {
         var d = new Date(ts * 1000);
-        return '<div style="white-space:nowrap;">' + d.toLocaleDateString() + '</div>' +
-               '<div style="white-space:nowrap;color:var(--text-muted);">' + d.toLocaleTimeString() + '</div>';
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+            ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+    }
+
+    function fmtRelativeExpire(ts, status) {
+        var diff = ts - Date.now() / 1000;
+        var days;
+        if (diff <= 0) {
+            days = Math.floor(Math.abs(diff) / 86400);
+            if (days >= 1) return { label: '已过期', val: days + ' 天', plain: '已过期 ' + days + ' 天', color: 'var(--danger-color)' };
+            var hoursAgo = Math.floor(Math.abs(diff) / 3600);
+            if (hoursAgo >= 1) return { label: '已过期', val: hoursAgo + ' 小时', plain: '已过期 ' + hoursAgo + ' 小时', color: 'var(--danger-color)' };
+            return { label: '', val: '已过期', plain: '已过期', color: 'var(--danger-color)' };
+        }
+        days = Math.floor(diff / 86400);
+        var color = (status === 'expiring_soon' || days < 7) ? 'var(--warn-color)' : '';
+        if (days >= 1) return { label: '剩余', val: days + ' 天', plain: '剩余 ' + days + ' 天', color: color };
+        var hours = Math.floor(diff / 3600);
+        if (hours >= 1) return { label: '剩余', val: hours + ' 小时', plain: '剩余 ' + hours + ' 小时', color: color };
+        var mins = Math.max(1, Math.floor(diff / 60));
+        return { label: '剩余', val: mins + ' 分钟', plain: '剩余 ' + mins + ' 分钟', color: color };
+    }
+
+    function renderExpireInner(ts, status, showExact) {
+        var exact = fmtExactTime(ts);
+        var rel = fmtRelativeExpire(ts, status);
+        if (showExact) {
+            return {
+                html: '<span class="time-val">' + esc(exact) + '</span>',
+                title: rel.plain + '（点击切换剩余天数）',
+            };
+        }
+        var colorStyle = rel.color ? ' style="color:' + rel.color + ';"' : '';
+        var inner = rel.label
+            ? '<span class="time-label">' + esc(rel.label) + '</span><span class="time-val"' + colorStyle + '>' + esc(rel.val) + '</span>'
+            : '<span class="time-val"' + colorStyle + '>' + esc(rel.val) + '</span>';
+        return {
+            html: '<span class="time-inline"><span class="time-pair">' + inner + '</span></span>',
+            title: exact + '（点击切换具体时间）',
+        };
+    }
+
+    function buildExpireCell(c) {
+        if (!c.expires_at) return '<span style="color:var(--text-muted);">未知</span>';
+        var showExact = Boolean(cookieExpireExact.get(c.filename));
+        var res = renderExpireInner(Number(c.expires_at), c.status, showExact);
+        return '<span class="clickable-text op-expire-toggle" data-fn="' + esc(c.filename) +
+            '" data-ts="' + esc(String(c.expires_at)) + '" data-status="' + esc(c.status || '') +
+            '" title="' + esc(res.title) + '">' + res.html + '</span>';
     }
 
     function buildCookieRow(c) {
@@ -794,7 +863,7 @@
         return '<tr>' +
             '<td class="col-left" style="white-space:nowrap;">' + esc(PLATFORM_META[c.platform] || c.platform) + '</td>' +
             '<td class="col-center" style="white-space:nowrap;">' + esc(c.account) + '</td>' +
-            '<td class="col-center">' + fmtTime(c.expires_at) + '</td>' +
+            '<td class="col-center">' + buildExpireCell(c) + '</td>' +
             '<td class="col-center">' + statusCell + '</td>' +
             '<td class="col-actions">' + opsCell + '</td>' +
             '</tr>';
@@ -916,6 +985,17 @@
     document.getElementById('login-account').addEventListener('input', updateLoginFileHint);
 
     document.getElementById('cookies-tbody').addEventListener('click', function (e) {
+        var exp = e.target.closest('.op-expire-toggle');
+        if (exp && exp.dataset && exp.dataset.fn) {
+            var fn = exp.dataset.fn;
+            var next = !cookieExpireExact.get(fn);
+            cookieExpireExact.set(fn, next);
+            saveCookieExpireMode();
+            var res = renderExpireInner(Number(exp.dataset.ts), exp.dataset.status, next);
+            exp.innerHTML = res.html;
+            exp.title = res.title;
+            return;
+        }
         var t = e.target;
         if (!t.dataset || !t.dataset.fn) return;
         if (t.classList.contains('op-renew')) renewCookie(t.dataset.fn);
