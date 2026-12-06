@@ -100,7 +100,7 @@
             const segment = formatElapsed(task, task.segment_elapsed) || '-';
             const live = formatElapsed(task, task.live_elapsed) || '-';
             const offlineHint = task.force_offline_time
-                ? `<span class="time-sep">·</span><span class="time-label" title="已配置定时结束（force_offline_time），到点将自动结束本场录制">${escHtml(task.force_offline_time)} 止</span>`
+                ? `<span class="time-sep">/</span><span class="time-pair" title="已配置定时结束（force_offline_time），到点将自动结束本场录制"><span class="time-label">结束录制</span><span class="time-val">${escHtml(task.force_offline_time)}</span></span>`
                 : '';
             return `<span class="time-inline">${timePairHtml('分段', segment)}<span class="time-sep">/</span>${timePairHtml('本场', live)}${offlineHint}</span>`;
         }
@@ -380,7 +380,7 @@
                 [t.name, t.platform, t.url, t.status, t.output_dir]));
             if (sig !== window._recSig) {
                 window._recSig = sig;
-                let html = '<table class="table-fixed"><colgroup><col style="width:22%;"><col style="width:12%;"><col style="width:16%;"><col style="width:28%;"><col style="width:22%;"></colgroup><thead><tr>' +
+                let html = '<table class="table-fixed"><colgroup><col style="width:20%;"><col style="width:11%;"><col style="width:14%;"><col style="width:35%;"><col style="width:20%;"></colgroup><thead><tr>' +
                     recTh('name', '任务名', 'col-left') + recTh('platform', '直播间', 'col-center') +
                     recTh('status', '状态', 'col-center') +
                     '<th class="col-center">时间</th><th class="col-actions">操作</th></tr></thead><tbody>';

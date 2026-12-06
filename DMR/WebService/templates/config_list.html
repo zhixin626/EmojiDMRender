@@ -544,7 +544,7 @@
         // 变更状态：有改动/已忽略时点这行文字就能查看改动详情（原来单独的「查看」链接去掉了，
         // 应用/撤销/忽略/取消忽略都在弹窗里操作）；「已同步」/「—」没有改动可看，不可点。
         var meta = STATUS_META[c.status];
-        var changeText = meta ? ('● ' + meta.text) : ((c.exists && c.enabled) || c.is_global ? '已同步' : '—');
+        var changeText = meta ? ('● ' + meta.text) : ((c.exists && c.enabled) || c.is_global ? '● 已同步' : '—');
         var changeColor = meta ? meta.color : 'var(--text-muted)';
         var changeCell;
         if (isClickable) {
