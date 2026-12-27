@@ -1143,8 +1143,6 @@ def _render_one_impl(video: Any, output: str, progress_cb=None, stop_event=None,
     source = pathlib.Path(getattr(video, "path", video))
     destination = pathlib.Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if progress_cb:
-        progress_cb(0.0)
 
     plan_source = render_plan = kwargs.get("render_plan")
     if render_plan and not isinstance(render_plan, dict):
@@ -1194,6 +1192,9 @@ def _render_one_impl(video: Any, output: str, progress_cb=None, stop_event=None,
             pack_dir=str(pack),
             emoji_font=kwargs.get("emoji_font"),
             source=getattr(video, "dm_file_id", None),
+            progress_cb=(
+                (lambda pct: progress_cb(pct, "准备弹幕")) if progress_cb else None
+            ),
         )
     check_stop(stop_event)
     enc = resolve_encoding(
@@ -1280,6 +1281,8 @@ def _render_one_impl(video: Any, output: str, progress_cb=None, stop_event=None,
                             else None
                         ),
                     )
+                if progress_cb:
+                    progress_cb(0.0, "渲染中")
                 result = encode_to_file(
                     decoded,
                     first,
@@ -1304,6 +1307,8 @@ def _render_one_impl(video: Any, output: str, progress_cb=None, stop_event=None,
                     and video_duration < source_duration - 1 / frame_rate
                 )
                 packet_times = result.pop("packet_times")
+                if progress_cb:
+                    progress_cb(99.0, "封装中")
                 if audio is not None:
                     timeline.close(video_duration)
                     check_video_coverage(audio.join(), video_duration, truncated)

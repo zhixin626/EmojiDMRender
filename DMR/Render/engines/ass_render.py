@@ -467,12 +467,15 @@ class AssRender(BaseRender):
             output = valid_output
 
         start_time = datetime.now()
+        duration = float(getattr(video, "duration", 0) or 0)
+        if duration <= 0:
+            duration = FFprobe.get_timeline_duration(video.path)
         try:
             status, info = self.render_helper(
                 video.path,
                 danmaku,
                 output,
-                duration=getattr(video, "duration", None),
+                duration=duration,
                 progress_cb=progress_cb,
                 canvas_resolution=canvas_resolution,
                 taskname=getattr(video, "taskname", None),

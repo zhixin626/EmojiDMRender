@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import pathlib
+import time
 from typing import Any
 
 import numpy as np
@@ -87,6 +88,7 @@ def build_atlas(
     pack_dir=None,
     emoji_font=None,
     source=None,
+    progress_cb=None,
 ):
     """Build cached YUV+Alpha sprite planes from a RenderPlan."""
     plan = (
@@ -105,8 +107,17 @@ def build_atlas(
         source = plan_path
     source_name = os.path.basename(str(source)) if source else "未知文件"
     context_token = _DRAW_CONTEXT.set(None)
+    events = plan.get("events", [])
+    total_events = len(events)
+    last_pct = -1
+    last_report = 0.0
+    if progress_cb and total_events > 0:
+        try:
+            progress_cb(0.0)
+        except Exception:
+            pass
     try:
-        for event in plan.get("events", []):
+        for idx, event in enumerate(events, 1):
             if stop_check:
                 stop_check()
             path = event.get("path") or []
@@ -201,6 +212,22 @@ def build_atlas(
                     "motion": visual.get("motion") or {},
                 }
             )
+            if progress_cb and total_events > 0:
+                pct = idx * 100.0 / total_events
+                pct_int = int(pct)
+                now = time.monotonic()
+                if pct_int != last_pct and (now - last_report >= 0.25 or idx == total_events):
+                    last_pct = pct_int
+                    last_report = now
+                    try:
+                        progress_cb(pct)
+                    except Exception:
+                        pass
+        if progress_cb and total_events > 0 and last_pct < 100:
+            try:
+                progress_cb(100.0)
+            except Exception:
+                pass
     finally:
         _DRAW_CONTEXT.reset(context_token)
     emoticon_store.save()

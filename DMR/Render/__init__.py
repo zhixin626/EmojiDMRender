@@ -418,9 +418,14 @@ class Render():
 
             self._render_class[task['uuid']] = target_render
 
-            # 进度回调：渲染引擎按视频时长/帧数回报百分比，写到 task['progress'] 供 WebUI 轮询展示
-            def on_progress(pct, _task=task):
-                _task['progress'] = f'{int(pct)}%'
+            # 进度回调：渲染引擎回报 (pct, stage?)，直接存完整文案供 WebUI 轮询展示
+            def on_progress(pct, stage=None, _task=task):
+                if stage == '封装中':
+                    _task['progress'] = '封装中…'
+                elif stage and stage != '渲染中':
+                    _task['progress'] = f'{stage} {int(pct)}%'
+                else:
+                    _task['progress'] = f'渲染中 {int(pct)}%'
 
             # 重试：失败最多重试 retry 次（默认3），都失败才回 render/error → liveevents 挂起转人工
             retry = render_args.get('retry', 3)
@@ -463,6 +468,7 @@ class Render():
             elif status:
                 self._gather(task, 'info', desc=info)
             elif engine.fallback:
+                task['progress'] = None
                 self.logger.warning(
                     "%s失败，回退到 %s: %s", mode, engine.fallback, info
                 )

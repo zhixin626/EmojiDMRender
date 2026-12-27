@@ -239,8 +239,6 @@ class CpuRender(BaseRender):
             output = valid_output
         destination = pathlib.Path(output)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if progress_cb:
-            progress_cb(0.0)
 
         plan_source = render_plan = kwargs.get("render_plan")
         if render_plan and not isinstance(render_plan, dict):
@@ -311,6 +309,9 @@ class CpuRender(BaseRender):
                 pack_dir=str(pack),
                 emoji_font=kwargs.get("emoji_font"),
                 source=getattr(video, "dm_file_id", None),
+                progress_cb=(
+                    (lambda pct: progress_cb(pct, "准备弹幕")) if progress_cb else None
+                ),
             )
         _check_stop(self.stop_event)
 
@@ -456,6 +457,8 @@ class CpuRender(BaseRender):
                     stderr=enc_err,
                     bufsize=frame_bytes * 4,
                 )
+                if progress_cb:
+                    progress_cb(0.0, "渲染中")
                 try:
                     while True:
                         _check_stop(self.stop_event)

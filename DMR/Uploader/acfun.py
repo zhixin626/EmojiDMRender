@@ -429,6 +429,11 @@ class _AcFunClient:
                 f'[P{idx+1}] 开始上传: {file_name} '
                 f'({file_size / 1024**3:.2f} GB, {fragment_count} 块, {workers} 线程)'
             )
+            if progress_cb:
+                try:
+                    progress_cb(0, idx + 1, len(file_paths))
+                except Exception:
+                    pass
             if self.show_progress and tqdm:
                 pbar = tqdm(total=fragment_count, desc=f'[P{idx+1}] {file_name}', unit='块', ncols=80)
             else:
@@ -443,7 +448,7 @@ class _AcFunClient:
                             self.upload_chunk(chunk_data, fragment_id, token, pbar)
                             if progress_cb:   # 回报百分比给 WebUI（按已传分块数算）
                                 try:
-                                    progress_cb(int((fragment_id + 1) / fragment_count * 100),
+                                    progress_cb(min(99, int((fragment_id + 1) / fragment_count * 100)),
                                                 idx + 1, len(file_paths))
                                 except Exception:
                                     pass
@@ -468,7 +473,7 @@ class _AcFunClient:
                                 if progress_cb:
                                     try:
                                         progress_cb(
-                                            int(completed_chunks / fragment_count * 100),
+                                            min(99, int(completed_chunks / fragment_count * 100)),
                                             idx + 1,
                                             len(file_paths),
                                         )
@@ -516,6 +521,11 @@ class _AcFunClient:
 
             self.complete(fragment_count, token)
             video_id = self.create_video(task_id, file_name)
+            if progress_cb:
+                try:
+                    progress_cb(100, idx + 1, len(file_paths))
+                except Exception:
+                    pass
             video_infos.append({'videoId': video_id, 'title': Path(file_path).stem})
             logger.info(f'[P{idx+1}] 上传完成，videoId={video_id}')
 

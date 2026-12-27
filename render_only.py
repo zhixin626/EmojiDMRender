@@ -46,9 +46,15 @@ from DMR.utils.prompts import (
 _progress_line = [False]
 
 
-def show_progress(label, pct):
+def show_progress(label, pct, stage=None):
     """Erase the previous line before writing a shorter progress value."""
-    print(f"\r\x1b[2K{label} 进度 {float(pct):.1f}%", end="", flush=True)
+    if stage == "封装中":
+        text = f"{label} 封装中…"
+    elif stage:
+        text = f"{label} {stage} {float(pct):.1f}%"
+    else:
+        text = f"{label} 进度 {float(pct):.1f}%"
+    print(f"\r\x1b[2K{text}", end="", flush=True)
     _progress_line[0] = True
 
 
@@ -383,8 +389,8 @@ def main():
         if engine_name not in ('gpu_render', 'cpu_render'):   # GPU/CPU 彩色引擎自己打印开始摘要
             print(f'{label} 开始渲染')
 
-        def on_progress(pct, *_, _label=label):
-            show_progress(_label, pct)
+        def on_progress(pct, stage=None, *_, _label=label):
+            show_progress(_label, pct, stage=stage)
 
         target_render = None
         output_work = None

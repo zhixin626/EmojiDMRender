@@ -562,11 +562,12 @@ class Uploader():
             status = info = None
             extra = None        # 引擎失败时可能返回的第三元素（如 biliwebapi 带回生成的封面路径）
 
-            # 上传进度回调：引擎(目前仅 biliwebapi)按块回报，写进共享的 task 字典供 WebUI 读取展示
+            # 上传进度回调：各引擎按块/字节回报，写进共享的 task 字典供 WebUI 读取展示
             def on_progress(pct, file_idx, n_files):
                 task['progress'] = (f'{file_idx}/{n_files} {pct}%' if n_files > 1 else f'{pct}%')
 
             while retry >= 0:
+                task['progress'] = None
                 try:
                     self.logger.info(
                         f"{tag}正在将投稿任务交给 {task['engine']} 处理: "
@@ -606,6 +607,7 @@ class Uploader():
                     attempt += 1
                     self.logger.warning(f'{tag}上传 {[f.path for f in files]} 时出现错误，将于 {delay} 秒后重传.')
                     self.logger.debug(info)
+                    task['progress'] = None
                     if self._sleep_interruptible(task, delay):
                         break
             

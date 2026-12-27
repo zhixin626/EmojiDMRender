@@ -154,7 +154,7 @@
             prevTask = t.task;
             const s = isWaiting
                 ? '<span style="color:var(--text-muted)">待渲染</span>'
-                : (t.progress ? `渲染中 ${t.progress}` : '渲染中...');
+                : (t.progress ? escHtml(t.progress) : '渲染中...');
             h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(t.task || '—')}</td><td class="col-left">${pathCell(t.video_path)}</td><td class="col-left">${pathCell(t.output_path)}</td><td class="col-center">${escHtml(t.mode)}</td><td class="col-center">${s}</td></tr>`;
         });
         return h + '</tbody></table>';
@@ -191,7 +191,7 @@
             const files = (t.files || []).map(f => `<div>${pathCell(f.path)}</div>`).join('');
             const info = isWaiting
                 ? '<span style="color:var(--text-muted)">待上传</span>'
-                : (t.progress ? `上传中 ${t.progress}` : '上传中...');
+                : (t.progress ? `上传中 ${escHtml(t.progress)}` : '上传中...');
             h += `<tr class="${cls}"><td class="col-left col-task">${escHtml(t.task || '—')}</td><td class="col-left">${files}</td><td class="col-left">${escHtml(t.account)} (${escHtml(t.engine)})</td><td class="col-center">${info}</td>` +
                  `<td class="col-actions"><button class="btn-danger btn-sm" onclick="stopUploadTask('${t.uuid}')">停止</button></td></tr>`;
         });
