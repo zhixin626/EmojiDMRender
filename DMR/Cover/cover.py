@@ -93,18 +93,29 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
             raise ValueError('cover.image_opacity 必须在 0 到 1 之间')
 
     now = datetime.now()
-    template_context = {'now': now, 'stime': stime, **(context or {})}
+    effective_stime = stime if stime is not None else (context or {}).get('stime')
+    template_context = {**(context or {}), 'now': now, 'stime': effective_stime}
+    time_template = cover.get('time_template')
+    if time_template is None:
+        time_template = (
+            '{stime.month}月{stime.day}日'
+            if hasattr(effective_stime, 'month') and hasattr(effective_stime, 'day')
+            else '{NOW.MONTH}月{NOW.DAY}日'
+        )
+    year_value = cover.get('year')
+    if year_value is None:
+        year_value = effective_stime.year if hasattr(effective_stime, 'year') else now.year
     safe_account = re.sub(r'[\\/:*?"<>|]', '_', str(account))
     output_filename = f'cover_{safe_account}_{now.strftime("%Y%m%d_%H%M%S_%f")}.png'
     try:
         generated_path = render_template_cover(
             cover.get('name', '未知主播'),
             replace_keywords(
-                str(cover.get('time_template', '{NOW.MONTH}月{NOW.DAY}日')),
+                str(time_template),
                 template_context,
             ),
             cover.get('name_color', '#111111'),
-            replace_keywords(str(cover.get('year', now.year)), template_context),
+            replace_keywords(str(year_value), template_context),
             output_dir=out_dir,
             image_path=image_path,
             image_opacity=image_opacity,
