@@ -1,4 +1,4 @@
-"""手动做封面：从视频抽帧，或按任务的封面配置渲染模板 / 文字封面。
+"""手动做封面：从视频抽帧，或按任务的封面配置渲染模板封面 / 底图叠加文字封面。
 
 用法：python cover_only.py
 依次询问：视频 → 任务配置 → 封面类型 → 文字等参数 → 输出位置 → 确认。
@@ -28,13 +28,9 @@ from DMR.utils.prompts import (
 
 MODES = {
     "extract_frame": "从视频抽一帧",
-    "render_template": "模板封面（主播名 + 日期）",
-    "render_text": "纯文字封面",
-    "render_on_frame": "模板封面叠在视频画面上",
-    "render_text_on_frame": "文字叠在视频画面上",
+    "render_template": "纯模板封面（主播名 + 日期）",
+    "render_on_image": "底图/抽帧叠加模板文字",
 }
-TEXT_MODES = {"render_text", "render_text_on_frame"}
-ON_FRAME_MODES = {"render_on_frame", "render_text_on_frame"}
 VIDEO_EXTENSIONS = (".flv", ".ts", ".mp4")
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -45,7 +41,7 @@ def is_file_with(path, extensions):
 
 def ask_optional_video():
     while True:
-        path = input_path("视频文件（可拖入，纯文字/模板封面可直接回车）：")
+        path = input_path("视频文件（可拖入，纯模板封面或自带底图可直接回车）：")
         if not path:
             return None
         if is_file_with(path, VIDEO_EXTENSIONS):
@@ -85,8 +81,8 @@ def cover_config(config, task_file):
     return covers[index][1]
 
 
-def ask_frame(video):
-    """Background picture for the on-frame modes; None means grab from video."""
+def ask_image(video):
+    """Background picture for render_on_image; None means grab from video."""
     while True:
         hint = "回车：从视频抽帧" if video else "必填"
         path = input_path(f"背景图片（可拖入，{hint}）：")
@@ -114,12 +110,12 @@ def main():
             modes.index(cover["mode"]) if cover.get("mode") in MODES else 0,
         )
     ]
-    if mode in ON_FRAME_MODES:
-        frame = ask_frame(video)
-        if frame is None and not video:
+    if mode == "render_on_image":
+        image = ask_image(video)
+        if image is None and not video:
             video = ask_video()
     else:
-        frame = None
+        image = None
         if mode == "extract_frame" and not video:
             video = ask_video()
 
@@ -129,27 +125,26 @@ def main():
         else datetime.now()
     )
     context = {"streamer": {"name": taskname or ""}, "stime": stime, "now": stime}
-    cover = dict(cover, mode=mode, path="", frame_path=frame)
-    if mode in TEXT_MODES:
-        texts = [replace_keywords(str(text), context) for text in cover.get("texts") or []]
-        answer = ask_text("文字（多行用 / 分隔）", " / ".join(texts))
-        cover["texts"] = [line.strip() for line in answer.split("/") if line.strip()]
-        colors = cover.get("colors")
-        if isinstance(colors, list) and len(colors) not in (1, len(cover["texts"])):
-            cover["colors"] = colors[:1]
-        summary = "文字：" + " / ".join(cover["texts"])
-    elif mode != "extract_frame":
+    cover = dict(cover, mode=mode, image=image)
+    if mode != "extract_frame":
         cover["name"] = ask_text(
             "主播名", replace_keywords(str(cover.get("name", "")), context)
         )
         cover["time_template"] = ask_text(
             "日期文字",
             replace_keywords(
-                str(cover.get("time_template", "{stime.month}月{stime.day}日")),
+                str(cover.get("time_template") or "{stime.month}月{stime.day}日"),
                 context,
             ),
         )
-        summary = f"主播名：{cover['name']}  日期：{cover['time_template']}"
+        cover["year"] = ask_text(
+            "年份",
+            replace_keywords(
+                str(cover.get("year") if cover.get("year") is not None else stime.year),
+                context,
+            ),
+        )
+        summary = f"主播名：{cover['name']}  日期：{cover['time_template']}  年份：{cover['year']}"
     else:
         summary = f"裁剪比例：{cover.get('ratio', '16/9')}"
 
@@ -157,7 +152,7 @@ def main():
     extension = ".jpg" if mode == "extract_frame" else ".png"
     directory = ask_output_folder(os.path.dirname(video) if video else os.getcwd())
     output, overwrite = ask_output(
-        directory, f"{stem}封面{extension}", True, protect(video, frame)
+        directory, f"{stem}封面{extension}", True, protect(video, image)
     )
     if not output:
         print("没有开始生成。")
@@ -166,8 +161,8 @@ def main():
     lines = [f"封面类型：{MODES[mode]}", summary]
     if video:
         lines.append(f"视频：{video}")
-    if frame:
-        lines.append(f"背景图片：{frame}")
+    if image:
+        lines.append(f"背景图片：{image}")
     lines.append(f"输出：{output}" + (" [覆盖]" if overwrite else ""))
     if not confirm(lines):
         print("没有开始生成。")
@@ -176,7 +171,9 @@ def main():
     # prepare_cover 把成品写在 video_path 所在目录；不需要视频时用输出目录里的
     # 占位路径，它不会被读取。
     source = video or os.path.join(directory, "_cover_source.mp4")
-    result, generated = prepare_cover(source, cover, stime=stime, account="manual")
+    result, generated = prepare_cover(
+        source, cover, stime=stime, account="manual", context=context
+    )
     if not (result and generated):
         print("封面生成失败，原因见上方日志。")
         return 1
